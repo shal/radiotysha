@@ -1,0 +1,28 @@
+# Set the app name to your own; PUBLIC_URL must match it.
+app = "radiotysha"
+primary_region = "waw"
+
+[env]
+  PUBLIC_URL = "https://radiotysha.fly.dev"
+  CLIENT_IP_HEADER = "fly-client-ip"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

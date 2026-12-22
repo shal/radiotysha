@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Радіотиша</title>
+<meta name="description" content="Гра для компанії від 4 людей. Передай код своїм так, щоб чужі не зрозуміли.">
+<meta property="og:title" content="Радіотиша: командна гра для вечірки">
+<meta property="og:description" content="Гра для компанії від 4 людей. Передай код своїм так, щоб чужі не зрозуміли. Без реєстрації.">
+<meta property="og:image" content="{{BASE}}/og.png"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f2f36"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<style>
+:root{--bg:#0f2f36;--card:#f6f1e3;--ink:#17262a;--soft:#5d6b6b;--line:#d9d1bb;--edge:#8b8872;--t0:#ffb52e;--t1:#62d2c6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--card);font:17px/1.4 system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:auto;padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:34px;margin:18px 0 4px;letter-spacing:-.02em}h2{font-size:20px;margin:0 0 10px;line-height:1.25}p{margin:0 0 10px}
+.card{background:var(--card);color:var(--ink);border-radius:14px;padding:16px;margin:0 0 12px}
+.soft{color:var(--soft);font-size:15px}.on-dark{color:#b9cdcc;font-size:15px}
+button,input{font:inherit;border-radius:10px;min-height:48px}
+button{border:0;background:var(--ink);color:#fff;font-weight:650;padding:10px 16px;width:100%;cursor:pointer}
+button:disabled{opacity:.35}button.alt{background:none;color:var(--ink);border:2px solid var(--line)}
+button.link{background:none;color:#b9cdcc;text-decoration:underline;font-weight:400;font-size:15px}
+button:focus-visible,input:focus-visible{outline:3px solid #2f7fd1;outline-offset:2px}
+input{width:100%;border:2px solid var(--line);background:#fff;color:var(--ink);padding:10px 12px}
+.team{display:inline-block;padding:1px 9px;border-radius:6px;font-weight:700;color:var(--ink)}.t0{background:var(--t0)}.t1{background:var(--t1)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two>*{min-width:0}
+.score{border-radius:12px;padding:9px 12px;color:var(--ink);font-size:14px}.score b{display:block;font-size:17px}
+.score .who{display:block;font-weight:650;font-size:15px;overflow-wrap:anywhere;margin-bottom:3px}.br{border-top:1px solid var(--line);padding:10px 0}.br>b{display:block;margin-bottom:6px}.bl{display:flex;gap:7px;align-items:center;margin-top:7px;line-height:1.2}.bl>span:last-child{min-width:0;overflow-wrap:anywhere}.words{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.word{display:flex;align-items:center;gap:8px;border:2px solid var(--line);border-radius:10px;padding:8px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.word.sm{font-size:16px}.n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700}
+.hide .word span:last-child{visibility:hidden}
+.code{display:flex;gap:10px;justify-content:center;margin:6px 0 14px}.code span{font-size:44px;font-weight:800;width:68px;height:72px;display:grid;place-items:center;border-radius:12px;background:var(--ink);color:#fff}
+.row{margin:0 0 12px}.row label{display:flex;gap:8px;align-items:center;margin-bottom:5px;font-weight:650}
+.clue{font-size:19px;font-weight:700;margin-bottom:6px;overflow-wrap:anywhere}
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.pick button{background:#fff;color:var(--ink);border:2px solid var(--line);padding:0}.pick button.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+.res{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.res b{white-space:nowrap}
+.col{border-top:1px solid var(--line);padding:9px 0}.col .h{display:flex;gap:8px;align-items:center;font-weight:700}.col input{min-height:40px;padding:5px 10px}.col p{margin:5px 0 0 36px;overflow-wrap:anywhere}
+button.chip{width:auto;color:var(--ink)}.list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;min-height:30px}
+#err{position:fixed;left:14px;right:14px;top:calc(12px + env(safe-area-inset-top));background:#b3261e;color:#fff;padding:13px;border-radius:10px;text-align:center;font-weight:650;display:none;z-index:9}
+button.small{width:auto;min-height:40px;padding:5px 12px;font-size:15px}button.go{background:var(--card);color:var(--ink);margin-bottom:12px}button.ghost{background:none;color:var(--card);border:2px solid #b9cdcc;margin-bottom:12px}
+.badge{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:2px 10px;font-weight:750;font-size:15px;margin-bottom:8px}.badge.w{background:var(--line);color:var(--ink)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px;padding:0;list-style:none;font-size:12.5px;text-align:center}.steps li{margin:0;padding-top:7px;border-top:4px solid #35575d;color:#b9cdcc}.steps li.on{border-color:var(--card);color:var(--card);font-weight:750}.steps li.skip{text-decoration:line-through}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:7px}.opts button{background:#fff;color:var(--ink);border:2px solid var(--line);padding:7px 9px;text-align:left;display:flex;gap:8px;align-items:center;overflow-wrap:anywhere;min-width:0;line-height:1.2}.opts button>span:last-child{min-width:0;font-size:15px}.opts button.sel{background:var(--ink);color:#fff;border-color:var(--ink)}.opts .sel .n{background:#fff;color:var(--ink)}
+.player{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.player>span{flex:1 1 130px;overflow-wrap:anywhere}
+.invite{display:flex;gap:14px;align-items:center}.invite img{width:128px;height:128px;border-radius:8px;flex:none}.invite div{min-width:0;overflow-wrap:anywhere}
+#tut{position:fixed;inset:0;background:var(--bg);z-index:5;overflow:auto;display:none;padding:18px 14px 40px}#tut>div{max-width:560px;margin:auto}#tut .card{padding:20px}#tut li{margin-bottom:9px}#tut ol{padding-left:22px;margin:0 0 10px}
+.ok{color:#17663a;font-weight:700}.bad{color:#a3231b;font-weight:700}
+summary{cursor:pointer;font-weight:700}details ol{padding-left:20px;margin:10px 0 0}li{margin-bottom:6px}
+
+button.alt,input,.pick button,.opts button{border-color:var(--edge)}
+button:disabled{opacity:1;background:#cfc8b4;color:#3f4b4b}
+button.small{min-height:44px}.col input{min-height:44px}summary{padding:10px 0;margin:-10px 0}
+button.sure{background:#b3261e;color:#fff;border-color:#b3261e;text-decoration:none}
+button.danger{color:#a3231b}button.danger.sure{color:#fff}
+.mine{padding-top:0;box-shadow:0 0 0 3px var(--me)}
+.mine>.badge{display:block;margin:0 -16px 14px;padding:9px 16px;border-radius:11px 11px 0 0;background:var(--me);color:var(--ink);font-size:21px;font-weight:800}
+.quiet{background:none;color:var(--card);border:2px solid #35575d}.quiet .soft{color:#b9cdcc}
+.quiet .badge.w{background:#35575d;color:var(--card)}
+.ask{border:5px solid #b3261e}
+.say{list-style:none;margin:0 0 12px;padding:0}.say li{display:flex;gap:14px;align-items:center;margin:0 0 8px;font-size:25px;font-weight:750;line-height:1.1;overflow-wrap:anywhere}
+.say b{flex:none;width:54px;height:54px;display:grid;place-items:center;border-radius:12px;background:var(--ink);color:#fff;font-size:34px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px}.bar button.link{width:auto;min-height:44px;padding:0 4px}
+.invite .big{font-size:40px;font-weight:800;letter-spacing:.06em;line-height:1;margin:0}
+.invite p{font-size:15px;line-height:1.3}
+.teams{align-items:start}.teams .card{padding:12px}.teams .player{padding:8px 0}.teams .player>span{flex-basis:100%}.teams .small{width:100%;padding:5px}
+.stick,[data-guess]{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;box-shadow:0 0 0 4px var(--bg)}
+.mine [data-guess]{box-shadow:0 0 0 4px var(--card)}
+#foot details{margin:0 0 12px}#foot summary{color:#b9cdcc;margin:0;min-height:44px}
+.word{padding:8px 6px;gap:6px}.word.sm{font-size:14.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h2:focus{outline:0}
+.marks{display:grid;gap:8px;margin:0 0 10px}.marks button{background:#fff;color:var(--ink);border:2px solid var(--edge);text-align:left}.marks button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.num{font-size:40px;font-weight:800;line-height:1;margin:4px 0 10px}.ask .num{display:inline-block;font-size:24px;margin:0}
+.quiet button.alt{color:var(--card);border-color:#b9cdcc}#dnote input{margin:0}
+.wave{display:block;width:100%;height:28px;margin:2px 0 8px;fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.wave path{stroke:var(--t0)}.wave path+path{stroke:var(--t1)}
+@media(max-width:359px){.words{grid-template-columns:1fr}}
+</style></head><body><div id="err" role="alert"></div><div id="say" class="sr" role="status"></div>
+<div id="tut" role="dialog" aria-modal="true" aria-label="Як грати"></div><main><div id="req"></div><div id="top"></div><div id="act"></div><div id="words"></div><div id="log"></div><div id="board"></div><div id="foot"></div></main>
+<script>
+const TEAMS=['Маяк','Хвиля'],$=i=>document.getElementById(i)
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const tag=t=>`<span class="team t${t}">${TEAMS[t]}</span>`
+const room=location.pathname.slice(1)
+const store=(()=>{try{localStorage.setItem('_','1');localStorage.removeItem('_');return localStorage}catch{return {}}})()
+let edit=false,pid=store['pid:'+room]||'',st,picks={},hidden=store.hidden==='1',busy=false,asked=0,shown=0
+const newPid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('')
+const call=(path,o={})=>fetch(path,{...o,headers:{'x-player':pid,'x-room':room,...o.headers},signal:AbortSignal.timeout?.(8000)})
+const cache={}
+const sig=e=>e.id||JSON.stringify(e.dataset)
+function swap(box,html){const a=box.contains(document.activeElement)?document.activeElement:null,key=a&&sig(a),caret=a?.selectionStart
+  const typed=[...box.querySelectorAll('input[id]:not([data-k])')].map(e=>[e.id,e.value]),open=[...box.querySelectorAll('details[open]')].map(e=>e.id)
+  box.innerHTML=html
+  for(const[i,v]of typed)if($(i))$(i).value=v
+  for(const i of open)if(i&&$(i))$(i).open=true
+  box.querySelectorAll('input[data-k]').forEach(e=>e.value=store[st.game+e.dataset.k]||'')
+  if(a){const e=[...box.querySelectorAll('button,input')].find(e=>sig(e)===key);e?.focus({preventScroll:true});if(caret!=null)e?.setSelectionRange?.(caret,caret)}}
+function put(i,html){if(cache[i]===html)return;cache[i]=html;swap($(i),html)}
+document.addEventListener('input',e=>{if(e.target.dataset.k)store[st.game+e.target.dataset.k]=e.target.value})
+function err(m){$('err').textContent=m;$('err').style.display='block';clearTimeout(err.t);err.t=setTimeout(()=>$('err').style.display='none',3500)}
+async function load(){const n=++asked
+  try{const r=await call('/api/state'),j=await r.json()
+    if(n<shown)return;shown=n
+    if(j.gone)return gone()
+    if(!r.ok||!j.build)throw 0
+    if(load.b&&load.b!==j.build)return location.reload()
+    load.b=j.build;st=j;tidy();draw();if(load.off){load.off=false;$('err').style.display='none'}
+  }catch{if(n>=shown){load.off=true;err("Немає зв'язку, пробую ще раз")}}}
+async function send(a,b={}){if(busy)return;busy=true
+  if(a==='join'||a==='claim'){if(!pid)pid=newPid();store['pid:'+room]=pid;store.last=room}
+  try{const r=await call('/api/'+a,{method:'POST',body:JSON.stringify(b)}),j=await r.json();if(!r.ok)err(j.error)}catch{err("Немає зв'язку, спробуй ще раз")}
+  busy=false;await load()}
+function tidy(){const k='game:'+room,old=store[k];if(!st.game||old===st.game)return
+  if(old)for(const x of Object.keys(store))if(x.startsWith(old+'|'))delete store[x]
+  store[k]=st.game}
+
+const EX=['море','лікар','сніг','хліб'],EXC=['халат','пекарня','пляж'],EXA=[2,4,1]
+const sample=`<div class="words">${EX.map((w,i)=>`<div class="word"><span class="n">${i+1}</span><span>${w}</span></div>`).join('')}</div>`
+let tut=-1,ex=[0,0,0]
+const TUT=[
+()=>`<h2>У вас є чотири секретні слова</h2><p>Ви граєте команда на команду. Ти й напарник бачите на телефонах однакові слова під номерами. Суперники їх не бачать, у них свої.</p>${sample}<p class="soft" style="margin-top:10px">Це приклад. У грі слова будуть інші.</p>`,
+()=>`<h2>Один загадує код</h2><p>Код — це три номери слів. Його бачить тільки той, хто зараз загадує. Наприклад:</p><div class="code">${EXA.map(n=>`<span>${n}</span>`).join('')}</div><p>До кожного номера треба дати підказку, у тому самому порядку:</p>${EXA.map((n,i)=>`<div class="res"><span>${n} ${EX[n-1]}</span><b>«${EXC[i]}»</b></div>`).join('')}<p class="soft" style="margin-top:10px">Загадуєте по черзі: раз ти, раз напарник.</p>`,
+()=>`<h2>Напарник відгадує. Спробуй!</h2><p>Напарник дає тобі три підказки. Які це номери слів?</p>${opts(ex,EXC,n=>EX[n-1],'ex')}${ex.includes(0)?'':ex.join()===EXA.join()?`<p class="ok">Так, код 2‑4‑1! Саме так і треба грати.</p>`:`<p class="bad">Ще не те. Хто носить халат? Що печуть у пекарні?</p>`}<p class="soft">Якщо напарник помиляється, ваша команда дістає збій.</p>`,
+()=>`<h2>Суперники підслуховують</h2><p>Підказки знають усі. Слів суперники не знають, але після кожного ходу код відкривається, і вони запам'ятовують, що до якого номера було:</p><div class="res"><span>Раунд 1, номер 1</span><b>«пляж»</b></div><div class="res"><span>Раунд 2, номер 1</span><b>«сіль»</b></div><p style="margin-top:10px">У третьому раунді вони чують «корабель» і розуміють: це знову номер 1. Якщо вгадають увесь код, це перехоплення.</p><p>Тож підказуй так, щоб напарник зрозумів, а суперники ні.</p>`,
+()=>`<h2>Хто за ким ходить</h2><ol><li>Загадує ${tag(0)}: одна людина дає три підказки.</li><li>Суперники пробують перехопити код. У першому раунді цей крок пропускаємо.</li><li>Напарник відгадує код.</li><li>Дивимося підсумок. Далі те саме робить ${tag(1)}.</li></ol><p><b>2 перехоплення</b> — ваша перемога.<br><b>2 збої</b> — ваша поразка.</p><p>Раунд завжди догравайте до кінця.</p>${st?.mode!=='phone'?'<p><b>Наживо:</b> підказки й відповіді кажете вголос. Телефон показує слова, код і чия черга. Візьміть папір для підказок.</p>':''}${st?.mode!=='live'?'<p><b>У телефоні:</b> підказки й відповіді вводите в гру, рахунок веде вона. Якщо за 8 раундів ніхто не виграв, перемагає той, у кого більше перехоплень і менше збоїв.</p>':''}<p class="soft" style="margin:0">Запам'ятовувати не треба: гра щоразу напише, що робити.</p>`]
+function drawTut(){const e=$('tut');e.style.display=tut<0?'none':'block';document.querySelector('main').inert=tut>=0;document.body.style.overflow=tut<0?'':'hidden';if(tut<0)return
+  swap(e,`<div><div class="bar"><span>Як грати · ${tut+1} з ${TUT.length}</span><button class="link" data-tut="${TUT.length}">Закрити</button></div><div class="card">${TUT[tut]()}</div><button class="go" data-tut="${tut+1}">${tut===TUT.length-1?'Зрозуміло!':'Далі'}</button>${tut?`<button class="ghost" data-tut="${tut-1}">Назад</button>`:''}</div>`)}
+function goTut(n){if(n>=TUT.length){tut=-1;store.seen=1;if(st?.me&&!st.players.find(p=>p.me).ready)send('ready')}else tut=n;drawTut();$('tut').scrollTop=0;if(tut>=0){const t=$('tut').querySelector('h2');t.tabIndex=-1;t.focus()}else $('foot').querySelector('[data-tut]')?.focus({preventScroll:true})}
+function opts(p,clues,label,k){return clues.map((x,i)=>`<div class="row"><div class="clue">${i+1}. «${esc(x)}»</div><div class="opts">${[1,2,3,4].map(n=>`<button class="${p[i]===n?'sel':''}" aria-pressed="${p[i]===n}" data-pick="${esc(k)}" data-i="${i}" data-n="${n}"><span class="n">${n}</span><span>${label(n)}</span></button>`).join('')}</div></div>`).join('')}
+const past=(t,n)=>st.history[t].flatMap(r=>r.code.includes(n)?[esc(r.clues[r.code.indexOf(n)])]:[])
+const guessers=()=>st.phase==='own'?st.players.filter(p=>p.team===st.turn).length-1:st.players.filter(p=>p.team!==st.turn).length
+const picker=label=>{const p=picks[st.key]??=[0,0,0];return opts(p,st.clues,label,st.key)+`<button data-guess ${p.includes(0)?'disabled':''}>${p.includes(0)?`Вибрано ${p.filter(Boolean).length} з 3`:`Надіслати ${p.join('‑')}`}</button>`}
+const turn=(title,body)=>`<div class="card mine" style="--me:var(--t${st.me.team})"><span class="badge">Твій хід</span><h2>${title}</h2>${body}</div>`
+const wait=(title,body,role='Чекай')=>`<div class="card quiet"><span class="badge w">${role}</span><h2>${title}</h2>${body}</div>`
+const hints=()=>st.clues.map((c,i)=>`<div class="clue">${i+1}. «${esc(c)}»</div>`).join('')
+function result(t,head){const r=st.history[t].at(-1);if(!r)return'';const us=t===st.me.team,ok=r.own.join()===r.code.join(),hit=r.hit&&r.hit.join()===r.code.join()
+  return `<div class="card"><h2>${head}</h2><p>${tag(t)} код був <b>${r.code.join('‑')}</b></p>${r.clues.map((c,i)=>`<div class="res"><span>«${esc(c)}»</span><b>${r.code[i]}${us?' '+esc(st.words[r.code[i]-1]):''}</b></div>`).join('')}
+  <div class="res"><span>${us?'Ваша відповідь':'Їхня відповідь'}: ${r.own.join('‑')}</span><b class="${ok?'ok':'bad'}">${ok?'правильно':'збій'}</b></div>
+  ${r.hit?`<div class="res"><span>${us?'Суперники перехоплювали':'Ви перехоплювали'}: ${r.hit.join('‑')}</span><b>${hit?'перехоплено!':'не вийшло'}</b></div>`:''}</div>`}
+function act(){const m=st.me.team,us=st.turn===m,e=esc(st.enc),T=tag(st.turn)
+  if(st.phase==='clues'){
+    if(st.mine)return turn('Загадай код напарнику',`<p>По одній підказці до кожного слова. Код ${st.code.join('‑')} бачиш тільки ти.</p>${st.code.map((n,i)=>`<div class="row"><label for="c${i}"><span class="n">${n}</span>${hidden?'':esc(st.words[n-1])}</label><input id="c${i}" data-k="|${st.round}|c${i}" maxlength="60" autocomplete="off" placeholder="Твоя підказка"></div>`).join('')}<button data-clues>Надіслати підказки</button><details id="dhint" style="margin-top:14px"><summary>Не знаю, що написати</summary><p class="soft" style="margin-top:8px">Підійде слово, фраза, фільм, спільний спогад. Для «море» можна написати «Одеса», «відпустка» чи «синє».</p><p class="soft" style="margin:0">Не можна писати саме слово, натякати на його літери чи номер або повторювати старі підказки.</p></details>`)
+    return us?wait(`${e} загадує код`,`${away()}<p>Це твій напарник. Зараз будуть три підказки до ваших слів, і ти спробуєш відгадати код.</p><p class="soft" style="margin:0">Не підглядай у телефон напарника, там відповідь.</p>`)
+      :wait(`Загадують суперники: ${e}`,st.round===1?'<p style="margin:0">Скоро побачиш їхні підказки. У першому раунді просто запам\'ятовуй, перехоплювати ще не можна.</p>':'<p style="margin:0">Щойно підказки будуть готові, ви першими спробуєте перехопити код.</p>')}
+  if(st.phase==='hit'){
+    if(!us)return turn('Перехопіть код суперників',`<p>Біля номерів — старі підказки. До якого номера пасує нова? Порадьтеся, а відповідь хай надішле хтось один. Помилка нічого не коштує.</p>${picker(n=>past(st.turn,n).join(', ')||'<i>ще не було</i>')}`)
+    return wait('Суперники пробують перехопити код',`${hints()}<p class="soft" style="margin:8px 0 0">${st.mine?'Ти знаєш код, тож мовчи й не видавай себе обличчям.':'Наступний хід твій. Поки подумай, до яких ваших слів ці підказки, але не кажи вголос.'}</p>`)}
+  if(st.phase==='own'){
+    if(us&&!st.mine)return turn('Відгадай код',`<p>${e} дає три підказки. Вибери слово до кожної.${guessers()>1?' Вас кілька: порадьтеся, а відповідь хай надішле хтось один.':''}</p>${picker(n=>hidden?'':esc(st.words[n-1]))}`)
+    return wait(us?'Напарник відгадує твій код':`${T} відгадує код`,`${hints()}<p class="soft" style="margin:8px 0 0">${us?'Мовчи й не підказуй, навіть обличчям.':'Це підказки суперників. Подумай, які слова вони можуть ховати.'}</p>`)}
+  const other=1-st.turn
+  if(st.phase==='result'){const r=st.history[st.turn].at(-1),ok=r.own.join()===r.code.join(),hit=r.hit&&r.hit.join()===r.code.join()
+    const head=hit?(us?'Суперники перехопили ваш код':'Ви перехопили код!'):ok?(us?'Ви відгадали код':'Суперники відгадали свій код'):us?'Збій: код не відгадано':'У суперників збій'
+    return `${result(st.turn,head)}<button class="go" data-a="next">${st.last?'Хто переміг?':nextUp()}</button>`}
+  return over()}
+const nextUp=()=>st.turn===0?`Далі: загадує ${esc(st.next)} (${TEAMS[1]})`:`Раунд ${st.round+1}: загадує ${TEAMS[0]}`
+const away=()=>st.encOnline?'':`<p><b>Телефон гравця ${esc(st.enc)} не на зв'язку.</b></p>${passBtn('alt')}`
+const passBtn=c=>`<button class="${c}" style="margin-bottom:12px" data-a="pass" data-ask="Код буде новий. Натисни ще раз">Передати хід іншому</button>`
+function over(){const m=st.me.team,w=st.winner,other=1-w
+  const why=st.reason==='points'?'За очками: перехоплення мінус збої.':st.reason==='hit'?`У команди ${tag(w)} два перехоплення.`:`У команди ${tag(other)} два збої.`
+  const head=w===null?['Гру завершено','Переможця визначайте самі: рахунок у вас.']:w==='tie'?['Нічия',st.revealed?'Хто вгадав більше слів суперників, той і переміг.':'Останній крок: кожна команда вголос називає чотири слова суперників. Хто вгадає більше, той переміг. Потім відкрийте слова.']:[w===m?'Ви перемогли!':'Цього разу перемогли суперники',`Перемогла команда ${tag(w)}. ${why}`]
+  return `<div class="card"><h2>${head[0]}</h2><p>${head[1]}</p>${st.revealed?`<p>Слова суперників:</p><div class="words">${st.theirs.map((x,i)=>`<div class="word ${x.length>9?'sm':''}"><span class="n">${i+1}</span><span>${esc(x)}</span></div>`).join('')}</div>`:'<button data-a="reveal" data-ask="Усі вже назвали слова? Натисни ще раз">Відкрити слова</button>'}</div>`
+    +(st.me.admin?'<button class="go" data-a="again">Грати ще раз із новими словами</button>':'<p class="on-dark">Нову гру починає адмін.</p>')}
+function notes(){return `<details class="card" id="dnote"><summary>Нотатки про слова суперників</summary><p class="soft" style="margin-top:8px">Якщо немає паперу. Бачиш тільки ти.</p>${[1,2,3,4].map(n=>`<div class="col"><div class="h"><span class="n">${n}</span><input data-k="|n${n}" aria-label="Нотатки до номера ${n}" placeholder="Підказки й здогадки" autocomplete="off"></div></div>`).join('')}</details>`}
+const marks=()=>{const t=st.turn,b=(what,text)=>`<button data-mark="${what}" aria-pressed="${!!st.mark?.[what]}">${st.mark?.[what]?'✓ ':''}${text}</button>`
+  return `<div class="marks">${b('miss',`${TEAMS[t]} не відгадав свій код: збій`.replace('Хвиля не відгадав','Хвиля не відгадала'))}${st.round>1?b('hit',`${TEAMS[1-t]}: перехоплення!`):''}</div>`}
+function log(t){const own=t===st.me.team,w=own?st.words:st.theirs
+  return `<div class="card"><h2>${own?'Ваші старі підказки':'Що ми знаємо про слова суперників'}</h2>${own?'<p class="soft">Їх бачать і суперники. Повторювати не можна.</p>':'<p class="soft">Під номером зібрано всі підказки до нього. Записуй здогадки, їх бачиш тільки ти.</p>'}${[1,2,3,4].map(n=>`<div class="col"><div class="h"><span class="n">${n}</span>${w?(own&&hidden?'':esc(w[n-1])):`<input data-k="|n${n}" aria-label="Здогадка про слово ${n}" placeholder="Що це за слово?" autocomplete="off">`}</div><p class="soft">${past(t,n).join(', ')||'ще немає підказок'}</p></div>`).join('')}</div>`}
+function board(){const rows=[]
+  for(let n=st.round;n>0;n--){const cells=[0,1].map(t=>{const h=st.history[t].find(x=>x.round===n),live=!h&&n===st.round&&t===st.turn&&st.clues
+    const c=h?h.clues:live?st.clues:null
+    return {c,html:`<div><span class="team t${t}">${TEAMS[t]}</span>${c?c.map((x,i)=>`<div class="bl"><span class="n">${h?h.code[i]:'?'}</span><span>${esc(x)}</span></div>`).join(''):'<p class="soft" style="margin-top:8px">ще не загадували</p>'}</div>`}})
+    if(cells.some(x=>x.c))rows.push(`<div class="br"><b>Раунд ${n}</b><div class="two">${cells.map(x=>x.html).join('')}</div></div>`)}
+  return rows.length?`<details class="card" id="dall"><summary>Усі підказки за раундами</summary><p class="soft" style="margin-top:8px">Це бачать обидві команди. Цифра — номер слова, «?» — код ще не відкрито.</p>${rows.join('')}</details>`:''}
+function live(){const us=st.turn===st.me.team,e=esc(st.enc),first=st.round===1
+  const big=`<div class="code">${(st.code||[]).map(n=>`<span>${n}</span>`).join('')}</div>`
+  const say=`<ol class="say">${(st.code||[]).map(n=>`<li><b>${n}</b><span>${hidden?'':esc(st.words[n-1])}</span></li>`).join('')}</ol>`
+  const order=first?'Відповідає тільки напарник, бо в першому раунді не перехоплюють.':'Спершу код уголос називають суперники, потім напарник.'
+  if(st.phase==='over')return over()
+  if(st.phase==='result')return `<div class="card"><h2>${tag(st.turn)} код був</h2>${us?say:big}${us||!first?'':'<p>Запишіть, яка підказка була до якого номера.</p>'}<p class="soft">Познач, якщо так сталося, і гра порахує сама. Можна пропустити. 2 перехоплення — перемога, 2 збої — поразка.</p>${marks()}</div><button class="go" data-a="next">${st.last?'Хто переміг?':nextUp()}</button>`
+  if(st.mine)return turn('Дай три підказки вголос',`${say}<p>По одній до кожного слова, згори вниз. Саме слово й номер не кажи. ${order}</p><button data-a="open" data-ask="Усі вже відповіли? Натисни ще раз">Усі відповіли, відкрити код</button>`)
+  return us?wait(`Загадує ${e} з твоєї команди`,`${away()}<p style="margin:0">Почуєш три підказки до ваших слів. ${first?'Назви вголос три номери.':'Спершу відповідають суперники, потім ти назви вголос три номери.'}</p>`,'Слухай і відгадуй')
+    :wait(`Загадують суперники: ${e}`,`<p style="margin:0">${first?'Запишіть їхні підказки на папері. Відповідати ще не треба.':'Запишіть підказки, порадьтеся й першими назвіть код уголос.'}</p>`,first?'Слухай і записуй':'Слухай і перехоплюй')}
+const names=t=>st.players.filter(p=>p.team===t).map(p=>p.me?'ти':esc(p.name)).join(', ')
+const help='<button class="ghost" data-tut="0">Як грати</button>'
+function lobby(){const a=st.me.admin,reading=st.players.filter(p=>!p.ready&&!p.me).map(p=>p.name),boss=esc(st.players.find(p=>p.admin)?.name),enough=[0,1].every(t=>st.players.filter(p=>p.team===t).length>1)
+  const row=p=>`<div class="player"><span><b>${esc(p.name)}</b>${p.me?' (ти)':''}${p.admin?' · адмін':''}${!p.online?'<br><span class="soft">не на зв\'язку</span>':p.ready?'':'<br><span class="soft">читає правила</span>'}</span>${edit&&a||p.me&&!a?`<button class="alt small" data-move="${p.who}" data-to="${1-p.team}">В іншу команду</button>`:''}${edit&&a&&!p.me?`<button class="alt small danger" data-kick="${p.who}" data-ask="Точно вилучити?">Вилучити</button>`:''}</div>`
+  return `<div class="card invite"><img src="/qr/${room}.svg" alt="QR-код із посиланням на гру"><div><h2>Клич друзів</h2><p>Наведіть камеру або введіть код на сайті:</p><p class="big">${room}</p></div></div><button class="ghost" data-copy>Надіслати посилання</button>`
+  +`<div class="two teams">${[0,1].map(t=>`<div class="card"><h2>${tag(t)}</h2>${st.players.filter(p=>p.team===t).map(row).join('')||'<p class="soft">Поки нікого</p>'}</div>`).join('')}</div>`
+  +(a?`<div class="two"><button class="ghost" data-a="shuffle">Перемішати</button><button class="ghost" data-edit aria-pressed="${edit}">${edit?'Готово':'Змінити склад'}</button></div>`:'')
+  +`<div class="card"><h2>Як граємо</h2>${a?`<div class="two">${[['live','Наживо'],['phone','У телефоні']].map(([k,n])=>`<button class="${st.mode===k?'':'alt'}" aria-pressed="${st.mode===k}" data-mode="${k}">${n}</button>`).join('')}</div>`:''}<p class="soft" style="margin:10px 0 0">${st.mode==='live'?'<b>Наживо.</b> Ви поруч: підказки й відповіді вголос, телефон дає слова й код. Візьміть папір.':'<b>У телефоні.</b> Підказки, відповіді й рахунок у грі. Можна грати й на відстані.'}</p></div>`
+  +(a?`<button class="go stick" data-a="start" ${enough?'':'disabled'} ${enough&&reading.length?`data-ask="Ще читають правила: ${esc(reading.join(', '))}. Почати?"`:''}>${enough?'Почати гру':st.players.length<4?`Треба ще ${4-st.players.length}: грають від 4 людей`:'Розділіться: щонайменше двоє в команді'}</button>`:`<p class="on-dark">Чекаємо, поки ${boss} почне гру.</p>`)}
+const takeover=()=>st.adminGone?'<button class="ghost" data-a="admin" data-ask="Стати адміном? Натисни ще раз">Адмін зник. Стати адміном</button>':''
+const wipe='<button class="link" data-a="reset" data-ask="Усі вийдуть і зайдуть заново. Точно?">Скинути все: усі заходять заново</button>'
+const WAVE='<svg class="wave" viewBox="0 0 320 28" aria-hidden="true"><path d="M0 14h44l6-10 8 20 8-20 6 10h176"/><path d="M248 14l6-10 8 20 8-20 6 10h44"/></svg>'
+const homeLink='<button class="link" data-home>На головну: інша гра</button>'
+const createCard='<div class="card"><h2>Нова гра</h2><p class="soft">Створи гру й покажи друзям QR-код. Реєстрація не потрібна.</p><button data-create>Створити гру</button></div>'
+function home(last){put('top','<h1>Радіотиша</h1>'+WAVE+'<p class="on-dark">Гра для компанії від 4 людей. Дві команди, у кожного свій телефон. Передай код своїм так, щоб чужі не зрозуміли.</p>')
+  put('act',`${last?`<button class="go" data-room="${esc(last)}">Повернутися до гри ${esc(last)}</button>`:''}${createCard}<form class="card" id="enter"><div class="row"><label for="rc">Маєш код гри?</label><input id="rc" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 цифр"></div><button>Зайти</button></form>`)
+  put('foot',help+'<p class="on-dark">Без реєстрації. Імена й ігри видаляються за добу після останнього ходу.</p>')}
+function gone(){if(store.last===room)delete store.last;delete store['pid:'+room]
+  clearInterval(poll);tut=-1;drawTut();put('req','');put('top','<h1>Радіотиша</h1>'+WAVE);put('act',`<div class="card"><h2>Гри ${esc(room)} вже немає</h2><p style="margin:0">Перевір код або створи нову.</p></div>${createCard}`);for(const i of ['board','words','log'])put(i,'');put('foot',homeLink)}
+async function create(){if(busy)return;busy=true;try{const r=await call('/api/create',{method:'POST'}),j=await r.json();if(r.ok)return location.href='/'+j.room;err(j.error)}catch{err("Немає зв'язку, спробуй ще раз")}busy=false}
+async function start(){if(room){load();poll=setInterval(()=>document.hidden||busy||load(),1200);return}
+  home()
+  if(store.last)try{const r=await call('/api/state',{headers:{'x-room':store.last}});r.ok?home(store.last):r.status===404&&delete store.last}catch{}}
+async function awake(){try{if(!document.hidden&&!awake.lock){awake.lock=await navigator.wakeLock.request('screen');awake.lock.addEventListener('release',()=>awake.lock=null)}}catch{}}
+let poll
+const requests=()=>(st.requests||[]).map(r=>`<div class="card ask"><h2>${r.self?'Хтось хоче зайти під твоїм іменем':r.join?`${esc(r.name)} хоче до вашої команди`:`${esc(r.name)} просить пустити назад у гру`}</h2><p>Номер запиту <b class="num">${r.num}</b></p><p>${r.self?'Якщо це не ти з іншого телефона, відмов.':'Спитай уголос, чи в людини на екрані цей номер. Хто зайде, побачить ваші слова.'}</p><div class="two"><button class="alt" data-ref="${r.ref}" data-yes="1">Пустити</button><button data-ref="${r.ref}">Відмовити</button></div></div>`).join('')
+function draw(){
+  put('req',requests())
+  if(!st.me){put('top',`<h1>Радіотиша</h1>${WAVE}<p class="on-dark">Гра ${room}</p>`)
+    for(const i of ['board','words','log'])put(i,'')
+    if(st.pending){put('act',`<div class="card"><h2>Чекаємо на дозвіл</h2><p>${st.phase==='lobby'?'Адмін або твій напарник':st.pending.join?'Хтось із команди, де менше людей,':'Хтось із твоєї команди'} має натиснути «Пустити» для імені ${esc(st.pending.name)}. Скажи їм номер:</p><p class="num">${st.pending.num}</p><button class="alt" data-a="cancel">Скасувати</button></div>`);put('foot',homeLink);return}
+    const back=st.players.map(p=>`<button class="alt" style="margin-top:8px" data-claim="${p.who}">${esc(p.name)}</button>`).join(''),lob=st.phase==='lobby'
+    const form=`<form class="card" id="join"><div class="row"><label for="nm">${lob?'Як тебе звати?':'Ще не в грі? Напиши ім\'я'}</label><input id="nm" maxlength="16" autocomplete="off"></div><button>${lob?'Приєднатися':'Попроситися в гру'}</button>${st.players.length?'':'<p class="soft" style="margin:10px 0 0">Хто заходить першим, той адмін: ділить команди й починає гру.</p>'}</form>`
+    put('act',lob?form+(back?`<details class="card" id="dback"><summary>Я вже в грі, але мене викинуло</summary>${back}</details>`:''):`<div class="card"><h2>Гра вже йде. Хто ти?</h2><p class="soft">Щоб повернутися, потрібен дозвіл твоєї команди.</p>${back}</div>${form}`)
+    put('foot',help+homeLink);return}
+  if(!store.seen&&tut<0&&!draw.shown){draw.shown=true;tut=0;drawTut()}
+  if(store.seen&&!st.players.find(p=>p.me).ready&&draw.ready!==pid&&!busy){draw.ready=pid;setTimeout(()=>send('ready'))}
+  awake()
+  if(st.phase==='lobby'){put('top',`<h1>Гра ${room}</h1>`);put('act',lobby());put('board','');put('words','');put('log','');put('foot',takeover()+help+'<button class="link" data-a="leave" data-ask="Точно вийти? Натисни ще раз">Вийти з гри</button>'+(st.me.admin?wipe:'')+homeLink);return}
+  const isLive=st.mode==='live',order=['clues','hit','own','result'],over=st.phase==='over',canPass=st.phase==='clues'&&(st.turn===st.me.team||st.me.admin)
+  put('top',`<p class="bar"><b>${over?'Гру завершено':`Раунд ${st.round}${isLive?'':` з ${st.maxRounds}`}`}</b><span>ти в команді ${tag(st.me.team)}</span></p>${isLive&&!st.score.some(x=>x.hit||x.miss)?'':`<div class="two" style="margin-bottom:12px">${[0,1].map(t=>`<div class="score t${t}"><b>${TEAMS[t]}</b>Перехоплення: ${st.score[t].hit}/2<br>Збої: ${st.score[t].miss}/2</div>`).join('')}</div>`}${over||isLive?'':`<ol class="steps">${['Підказки','Перехоплення','Відгадка','Підсумок'].map((x,i)=>`<li class="${order[i]===st.phase?'on':''} ${i===1&&st.round===1?'skip':''}">${x}</li>`).join('')}</ol>`}`)
+  put('act',isLive?live():act())
+  put('board',isLive?'':board())
+  put('words',`<div class="card ${hidden?'hide':''}"><h2>Ваші секретні слова</h2><p class="soft">Вони однакові до кінця гри. Щоразу змінюється лише код.</p><div class="words">${st.words.map((w,i)=>`<div class="word ${w.length>9?'sm':''}"><span class="n">${i+1}</span><span>${esc(w)}</span></div>`).join('')}</div><button class="alt" style="margin-top:10px" data-hide>${hidden?'Показати слова':'Сховати слова від чужих очей'}</button></div>`)
+  put('log',isLive?(over?'':notes()):log(1-st.me.team)+log(st.me.team))
+  put('foot',`<p class="on-dark">${[0,1].map(t=>`${tag(t)} ${names(t)}`).join('<br>')}<br>Гра ${room}</p>`+takeover()+help+(canPass&&!st.me.admin?passBtn('link'):'')+(st.me.admin?`<details id="dadm"><summary>Керування грою</summary>${canPass?passBtn('ghost'):''}${over?'':'<button class="ghost" data-a="finish" data-ask="Слова побачать усі. Натисни ще раз">Завершити й відкрити слова</button><button class="ghost" data-a="again" data-ask="Рахунок зникне. Натисни ще раз">Почати заново з новими словами</button>'}<button class="ghost" data-a="lobby" data-ask="Гра закінчиться. Натисни ще раз">Змінити команди</button>${wipe}</details>`:'')+homeLink)
+  const k=st.key+st.me.name;if(draw.k!==k){$('say').textContent=[...$('act').querySelectorAll('.badge,h2')].slice(0,2).map(e=>e.textContent).join('. ');document.title=($('act').querySelector('.mine')?'Твій хід · ':'')+'Радіотиша';if(draw.k){if(document.activeElement?.tagName!=='INPUT')scrollTo(0,0);if($('act').querySelector('.mine'))navigator.vibrate?.(200)}draw.k=k}}
+function copy(x){const a=document.createElement('textarea');a.value=x;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tut>=0)goTut(TUT.length)})
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='enter'){const c=$('rc').value.trim();return /^(\d{4}|\d{6})$/.test(c)?location.href='/'+c:err('Код гри — це 6 цифр')}send('join',{name:$('nm').value,ready:store.seen==='1'})})
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
+  if(d.ask&&!b.sure){b.sure=Date.now();b.was=b.textContent;b.textContent=d.ask;b.classList.add('sure');setTimeout(()=>{b.sure=0;b.textContent=b.was;b.classList.remove('sure')},4000);return}
+  if(d.ask&&b.sure&&Date.now()-b.sure<700)return
+  if(d.ask)b.sure=0
+  if(d.tut)goTut(+d.tut)
+  else if(d.pick){const p=d.pick==='ex'?ex:picks[d.pick],n=+d.n;p.forEach((x,j)=>{if(x===n)p[j]=0});p[+d.i]=n;d.pick==='ex'?drawTut():draw()}
+  else if('guess' in d)send('guess',{key:st.key,code:picks[st.key]})
+  else if('clues' in d)send('clues',{key:st.key,clues:[0,1,2].map(i=>$('c'+i).value)})
+  else if('edit' in d){edit=!edit;draw()}
+  else if('hide' in d){hidden=!hidden;store.hidden=hidden?'1':'0';draw()}
+  else if(d.mark)send('mark',{key:st.key,what:d.mark,on:!st.mark?.[d.mark]})
+  else if(d.mode)send('mode',{mode:d.mode})
+  else if('create' in d)create()
+  else if('home' in d)location.href='/'
+  else if(d.room)location.href='/'+d.room
+  else if('copy' in d){if(navigator.share)navigator.share({title:'Радіотиша',text:`Гра ${room}`,url:st.url}).catch(()=>{});else b.textContent=copy(st.url)?'Посилання скопійовано':'Не вийшло, продиктуй код'}
+  else if(d.ref)send('allow',{ref:d.ref,yes:!!d.yes})
+  else if(d.claim)send('claim',{who:d.claim})
+  else if(d.move)send('move',{who:d.move,team:+d.to})
+  else if(d.kick)send('kick',{who:d.kick})
+  else if(d.a)send(d.a,{key:st.key})})
+document.addEventListener('visibilitychange',()=>document.hidden||!room||load())
+start()
+</script></body></html>
