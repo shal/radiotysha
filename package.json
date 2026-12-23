@@ -3,11 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.1" },
+  "engines": {
+    "node": ">=22.1"
+  },
   "scripts": {
-    "start": "node server.mjs",
+    "start": "wrangler dev --ip 0.0.0.0",
+    "deploy": "wrangler deploy",
     "test": "node test.mjs",
     "test:browser": "node e2e.mjs"
   },
-  "dependencies": { "qrcode": "^1.5.4" }
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
 }

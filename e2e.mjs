@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { devServer } from './dev.mjs'
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'radiotysha-e2e-'))
 const SHOTS = process.env.SHOTS
 const PORT = 4151, U = `http://127.0.0.1:${PORT}`
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-let srv
-const up = async () => { srv = spawn('node', ['server.mjs'], { env: { ...process.env, PORT, STATE: path.join(DIR, 's.json') }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(r => srv.stdout.once('data', r)) }
-await up()
+const srv = devServer(PORT, DIR)
+await srv.up()
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${DIR}/chrome`], { stdio: ['ignore', 'ignore', 'pipe'] })
 const ws = new WebSocket(await new Promise(r => { let t = ''; chrome.stderr.on('data', d => { t += d; const m = t.match(/ws:\/\/\S+/); if (m) r(m[0]) }) }))
 await new Promise(r => { ws.onopen = r })
@@ -76,7 +76,7 @@ const steps = {
     await x.ps[0].sees('Почати гру'); await x.ps[0].shot('04-lobby-admin'); await d.shot('05-lobby-member', true)
   },
   async 'live game to the end'(x) {
-    const ps = x.ps; await ps[0].tap('Почати гру'); for (const p of ps) await p.sees('Раунд 1')
+    const ps = x.ps; for (const p of ps) await p.until('ws?.readyState===1', 'socket'); await ps[0].tap('Почати гру'); for (const p of ps) await p.sees('Раунд 1')
     for (let i = 0; i < 4; i++) {
       for (const p of ps) await p.until(`st.round===${1 + (i >> 1)}&&st.turn===${i % 2}&&st.phase==='clues'`)
       const g = await giver(ps); await g.sees('Дай три підказки вголос')
@@ -117,7 +117,7 @@ const steps = {
   async 'survives an outage, one 500, old replies and a restart'(x) {
     const p = x.ps[1]; await p.js('window.alive=1')
     await p.js("(()=>{const f=window.fetch;let n=0;window.fetch=(u,o)=>u==='/api/state'&&!n++?Promise.resolve(new Response('{\"error\":\"x\"}',{status:500})):f(u,o)})()"); await sleep(3000); assert.equal(await p.js('window.alive'), 1)
-    const before = await p.js('st.key'); await new Promise(r => { srv.once('exit', r); srv.kill() }); await p.sees('Немає зв'); await up()
+    const before = await p.js('st.key'); await srv.down(); await p.sees('Немає зв'); await srv.up()
     await p.until("document.querySelector('#err').style.display==='none'"); assert.equal(await p.js('st.key+window.alive'), before + 1)
     await p.js("(()=>{const f=window.fetch;let n=0;window.fetch=async(u,o)=>{const r=await f(u,o);if(u==='/api/state'&&!n++){const t=(await r.json());t.round=99;await new Promise(q=>setTimeout(q,2500));return new Response(JSON.stringify(t))}return r}})()")
     for (let i = 0; i < 30; i++) { assert.notEqual(await p.js('st.round'), 99); await sleep(100) }
@@ -131,6 +131,6 @@ const steps = {
 let failed = 0; const x = {}
 for (const [name, run] of Object.entries(steps)) { try { await run(x); console.log('ok   ' + name) } catch (e) { failed++; console.log('FAIL ' + name + '\n' + e.stack) ; break } }
 if (errors.length) { failed++; console.log('page errors:\n' + [...new Set(errors)].join('\n')) }
-srv.kill(); const closed = new Promise(r => chrome.once('exit', r)); chrome.kill(); await closed
+await srv.down(); const closed = new Promise(r => chrome.once('exit', r)); chrome.kill(); await closed
 fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 console.log(failed ? 'failed' : 'browser checks passed'); process.exit(failed ? 1 : 0)

@@ -22,4 +22,20 @@ jobs:
       - run: npm run test:browser
         env:
           CHROME: /usr/bin/google-chrome
-      - run: docker build -t radiotysha .
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run deploy
+        if: env.CLOUDFLARE_API_TOKEN != ''

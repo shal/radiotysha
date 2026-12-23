@@ -96,18 +96,26 @@ function swap(box,html){const a=box.contains(document.activeElement)?document.ac
 function put(i,html){if(cache[i]===html)return;cache[i]=html;swap($(i),html)}
 document.addEventListener('input',e=>{if(e.target.dataset.k)store[st.game+e.target.dataset.k]=e.target.value})
 function err(m){$('err').textContent=m;$('err').style.display='block';clearTimeout(err.t);err.t=setTimeout(()=>$('err').style.display='none',3500)}
+function show(j,ok,n){if(n<shown)return;shown=n
+  if(j.gone)return gone()
+  if(!ok||!j.build)throw 0
+  if(load.b&&load.b!==j.build)return location.reload()
+  load.b=j.build;st=j;tidy();draw();if(load.off){load.off=false;$('err').style.display='none'}}
 async function load(){const n=++asked
-  try{const r=await call('/api/state'),j=await r.json()
-    if(n<shown)return;shown=n
-    if(j.gone)return gone()
-    if(!r.ok||!j.build)throw 0
-    if(load.b&&load.b!==j.build)return location.reload()
-    load.b=j.build;st=j;tidy();draw();if(load.off){load.off=false;$('err').style.display='none'}
-  }catch{if(n>=shown){load.off=true;err("Немає зв'язку, пробую ще раз")}}}
+  try{const r=await call('/api/state');show(await r.json(),r.ok,n)}
+  catch{if(n>=shown){load.off=true;err("Немає зв'язку, пробую ще раз")}}}
+let ws,ended=false
+const connected=()=>ws?.readyState===1
+function sync(){if(!connected())return load();ws.at=Date.now();ws.send(JSON.stringify({pid}))}
+function connect(){if(ended||ws||document.hidden||!window.WebSocket)return
+  const s=ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/live?room='+room)
+  s.onopen=sync
+  s.onmessage=e=>{try{show(JSON.parse(e.data),true,++asked)}catch{}}
+  s.onclose=()=>{if(ws===s)ws=null;setTimeout(connect,2000)}}
 async function send(a,b={}){if(busy)return;busy=true
   if(a==='join'||a==='claim'){if(!pid)pid=newPid();store['pid:'+room]=pid;store.last=room}
   try{const r=await call('/api/'+a,{method:'POST',body:JSON.stringify(b)}),j=await r.json();if(!r.ok)err(j.error)}catch{err("Немає зв'язку, спробуй ще раз")}
-  busy=false;await load()}
+  busy=false;sync()}
 function tidy(){const k='game:'+room,old=store[k];if(!st.game||old===st.game)return
   if(old)for(const x of Object.keys(store))if(x.startsWith(old+'|'))delete store[x]
   store[k]=st.game}
@@ -197,9 +205,9 @@ function home(last){put('top','<h1>Радіотиша</h1>'+WAVE+'<p class="on-d
   put('act',`${last?`<button class="go" data-room="${esc(last)}">Повернутися до гри ${esc(last)}</button>`:''}${createCard}<form class="card" id="enter"><div class="row"><label for="rc">Маєш код гри?</label><input id="rc" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 цифр"></div><button>Зайти</button></form>`)
   put('foot',help+'<p class="on-dark">Без реєстрації. Імена й ігри видаляються за добу після останнього ходу.</p>')}
 function gone(){if(store.last===room)delete store.last;delete store['pid:'+room]
-  clearInterval(poll);tut=-1;drawTut();put('req','');put('top','<h1>Радіотиша</h1>'+WAVE);put('act',`<div class="card"><h2>Гри ${esc(room)} вже немає</h2><p style="margin:0">Перевір код або створи нову.</p></div>${createCard}`);for(const i of ['board','words','log'])put(i,'');put('foot',homeLink)}
+  ended=true;ws?.close();clearInterval(poll);tut=-1;drawTut();put('req','');put('top','<h1>Радіотиша</h1>'+WAVE);put('act',`<div class="card"><h2>Гри ${esc(room)} вже немає</h2><p style="margin:0">Перевір код або створи нову.</p></div>${createCard}`);for(const i of ['board','words','log'])put(i,'');put('foot',homeLink)}
 async function create(){if(busy)return;busy=true;try{const r=await call('/api/create',{method:'POST'}),j=await r.json();if(r.ok)return location.href='/'+j.room;err(j.error)}catch{err("Немає зв'язку, спробуй ще раз")}busy=false}
-async function start(){if(room){load();poll=setInterval(()=>document.hidden||busy||load(),1200);return}
+async function start(){if(room){load();connect();poll=setInterval(()=>document.hidden||busy||(connected()?Date.now()-ws.at>10000&&sync():load()),1200);return}
   home()
   if(store.last)try{const r=await call('/api/state',{headers:{'x-room':store.last}});r.ok?home(store.last):r.status===404&&delete store.last}catch{}}
 async function awake(){try{if(!document.hidden&&!awake.lock){awake.lock=await navigator.wakeLock.request('screen');awake.lock.addEventListener('release',()=>awake.lock=null)}}catch{}}
@@ -250,6 +258,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(d.move)send('move',{who:d.move,team:+d.to})
   else if(d.kick)send('kick',{who:d.kick})
   else if(d.a)send(d.a,{key:st.key})})
-document.addEventListener('visibilitychange',()=>document.hidden||!room||load())
+document.addEventListener('visibilitychange',()=>{if(!room||ended)return;if(document.hidden)return ws?.close();load();connect()})
 start()
 </script></body></html>

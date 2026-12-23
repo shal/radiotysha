@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -6,19 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
+import { devServer } from './dev.mjs'
+
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'radiotysha-'))
-const STATE = path.join(DIR, 'state.json')
 const PORT = 4141, U = `http://127.0.0.1:${PORT}`
-let srv
-async function up() {
-  srv = spawn('node', ['server.mjs'], { env: { ...process.env, PORT, STATE, CLIENT_IP_HEADER: 'x-test-ip' }, stdio: ['ignore', 'pipe', process.env.DEBUG ? 'inherit' : 'ignore'] })
-  await new Promise((ok, no) => { srv.stdout.once('data', ok); srv.once('exit', c => no(new Error('server exited ' + c))) })
-}
-async function down(signal = 'SIGTERM') {
-  const gone = new Promise(r => srv.once('exit', r))
-  srv.kill(signal)
-  await gone
-}
+const srv = devServer(PORT, DIR, { IP_HEADER: 'x-test-ip', EMPTY_TTL_MS: 3000 })
+const up = () => srv.up(), down = s => srv.down(s)
 
 const tok = () => randomBytes(16).toString('hex')
 let ipN = 0
@@ -246,23 +238,33 @@ const tests = {
     for (let i = 0; i < 35; i++) last = await fetch(U + '/api/create', { method: 'POST', headers: { 'x-test-ip': 'spammer' } }); assert.equal(last.status, 429)
     assert((await get('000000')).gone)
   },
-  async 'old, expired and damaged saves'() {
-    await down()
-    const old = { players: [['a', 0], ['b', 1], ['c', 0], ['d', 1]].map(([x, team]) => ({ id: x.repeat(16), name: x, team })), mode: 'live', phase: 'clues', v: 5, used: [], claims: [], game: 'g', round: 3, turn: 1, words: [['1', '2', '3', '4'], ['5', '6', '7', '8']], dealt: [[1, 2, 3], [3, 2, 1]], history: [[], []], score: [{ hit: 0, miss: 0 }, { hit: 0, miss: 0 }], winner: null, revealed: false, cur: [{ enc: 'a'.repeat(16), code: [1, 2, 3] }, { enc: 'd'.repeat(16), code: [3, 2, 1] }], at: Date.now() }
-    const rooms = { 9207: old }; for (let i = 0; i < 2000; i++) rooms[200000 + i] = { v: 1, mode: 'live', phase: 'lobby', players: [], admin: null, claims: [], used: [], at: Date.now() - 864e6 }
-    fs.writeFileSync(STATE, JSON.stringify({ rooms })); await up()
-    const s = await get('9207', 'd'.repeat(16)); assert.deepEqual([s.round, s.turn, s.mine, s.code, s.words], [3, 1, true, [3, 2, 1], ['5', '6', '7', '8']]); assert((await get('9207', 'a'.repeat(16))).me.admin)
-    assert((await get('200001')).gone); await create()
-    await yes(call('9207', 'd'.repeat(16), 'open', { key: s.key })); await yes(call('9207', 'a'.repeat(16), 'next', { key: (await get('9207', 'a'.repeat(16))).key })); assert((await get('9207', 'c'.repeat(16))).mine)
-    for (const text of ['', '{"rooms":', 'null']) { await down(); fs.writeFileSync(STATE, text); await up(); await create() }
-    assert(fs.readdirSync(DIR).some(f => f.includes('.bad-')))
+  async 'empty rooms expire'() {
+    const R = await create()
+    assert.equal((await get(R)).gone, undefined)
+    await new Promise(r => setTimeout(r, 4500))
+    assert((await get(R)).gone)
+  },
+  async 'a socket gets every change pushed'() {
+    const [R, P] = await seat(FOUR)
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/live?room=${R}`), got = []
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no })
+    ws.onmessage = e => got.push(JSON.parse(e.data))
+    const next = async n => { for (let i = 0; i < 50 && got.length < n; i++) await new Promise(r => setTimeout(r, 50)); assert(got.length >= n, 'no push'); return got[n - 1] }
+    ws.send(JSON.stringify({ pid: P[1] }))
+    assert.equal((await next(1)).me.name, FOUR[1])
+    await yes(call(R, P[0], 'start'))
+    const s = await next(2)
+    assert.equal(s.phase, 'clues'); assert.equal(s.me.name, FOUR[1]); assert.equal(s.words.length, 4)
+    ws.close()
+    const bad = new WebSocket(`ws://127.0.0.1:${PORT}/api/live?room=000000`)
+    assert.equal(await new Promise(r => { bad.onopen = () => r('open'); bad.onerror = () => r('error') }), 'error')
   },
 }
 
 let failed = 0
 await up()
 for (const [name, run] of Object.entries(tests)) {
-  try { await run(); console.log('ok   ' + name) } catch (e) { failed++; console.log('FAIL ' + name + '\n' + e.stack); if (srv.exitCode !== null) await up() }
+  try { await run(); console.log('ok   ' + name) } catch (e) { failed++; console.log('FAIL ' + name + '\n' + e.stack); if (!srv.alive) await up() }
 }
 await down()
 fs.rmSync(DIR, { recursive: true })

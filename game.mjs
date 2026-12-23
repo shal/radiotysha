@@ -26,20 +26,6 @@ const CODES = [1, 2, 3, 4].flatMap(a => [1, 2, 3, 4].flatMap(b => [1, 2, 3, 4].m
 
 export const newRoom = used => ({ v: 1, mode: 'live', phase: 'lobby', players: [], admin: null, claims: [], used: used || [] })
 
-// Saves made before players had public ids.
-export function upgrade(S) {
-  if (S.players.every(p => p.pub)) return S
-  for (const p of S.players) p.pub ??= uid(4)
-  const pub = token => S.players.find(p => p.id === token)?.pub
-  S.admin = S.players[0]?.pub ?? null
-  S.claims = []
-  if (S.cur) {
-    for (const c of S.cur) c.enc = pub(c.enc)
-    S.last = S.cur.map(c => c.enc)
-  }
-  return S
-}
-
 const team = (S, t) => S.players.filter(p => p.team === t)
 const byPub = (S, pub) => S.players.find(p => p.pub === pub)
 const target = (S, b) => byPub(S, b.who) || fail('Цього гравця вже немає в грі')
