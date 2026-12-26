@@ -3,3 +3,5 @@ state.json*
 *.log
 .wrangler
 .dev.vars
+test-results
+playwright-report

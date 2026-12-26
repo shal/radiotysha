@@ -74,7 +74,7 @@ export function lobby(st, ui, room) {
   const start = enough ? btn('Почати гру', { 'data-a': 'start', 'data-ask': reading.length ? `Ще читають правила: ${reading.join(', ')}. Почати?` : undefined })
     : `${status(`<span class="kicker c-bad bad">${'<span class="dot c-bad"></span>'}${st.players.length < 4 ? `Треба ще ${4 - st.players.length}: грають від 4 людей` : `У команді ${TEAMS[short]} має бути щонайменше двоє`}</span>`)}${btn('Почати гру', {}, 'disabled')}`
   if (a) return screen(
-    brand('Ти адмін'), title('Збираємо команди'), qrInvite(room), teams(teamOf(0), teamOf(1)),
+    brand('Ти адмін'), title('Збираємо команди'), qrInvite(room), teams(teamOf(0), teamOf(1), ui.edit ? 'edit' : ''),
     two(btn('Перемішати', { 'data-a': 'shuffle' }, 'outline'), btn(ui.edit ? 'Готово' : 'Змінити склад', { 'data-edit': true, 'aria-pressed': String(!!ui.edit) }, 'outline'), 'tight'),
     modeCard, actions(start),
     foot(helpLink(), btn('Скинути все', { 'data-a': 'reset', 'data-ask': 'Усі вийдуть і зайдуть заново. Точно?' }, 'link'), homeLink()),
@@ -164,12 +164,12 @@ const wordsBtn = () => btn('Ваші секретні слова', { 'data-words
 function stuck(st) {
   const enc = st.players.find(x => x.name === st.enc)
   const mine = st.players.filter(x => x.team === st.me.team)
-  const ago = s => s == null ? "не на зв'язку" : s < 90 ? 'щойно' : `${Math.round(s / 60)} хв тому`
+  const ago = s => s == null || s < 60 ? "не на зв'язку" : `немає ${Math.round(s / 60)} хв`
   return [
     title(`${esc(st.enc)} не на зв'язку`, 'Хід застряг', 'c-bad', 'Схоже, телефон заблоковано або закрито вкладку.'),
     card(chead('Ваша команда') + `<div>${mine.map(x => online(x, x.online, x.online ? 'тут' : ago(x.ago))).join('')}</div>`, 'flat'),
-    p(`${esc(enc?.name || '')} загадуватиме, коли повернеться.`, 't-sm mute'),
-    actions(btn(`Загадаю я замість ${esc(st.enc)}`, { 'data-a': 'take' }), btn('Почекати ще', { 'data-dismiss-stuck': true }, 'link')),
+    p(`Код буде новий. ${esc(enc?.name || '')} загадає наступного разу.`, 't-sm mute'),
+    actions(btn('Загадаю цей хід я', { 'data-a': 'take' }), btn('Почекати ще', { 'data-dismiss-stuck': true }, 'link')),
   ]
 }
 
@@ -252,9 +252,9 @@ function over(st, ui) {
     const pts = t => st.score[t].hit - st.score[t].miss
     return [
       outcome('Кінець гри', 'c-mute', 'Нічия', st.revealed ? 'Хто вгадав більше слів суперників, той і переміг.' : 'Останній крок: кожна команда вголос називає чотири слова суперників. Хто вгадає більше, той переміг.', true),
-      two(...[0, 1].map(t => stat(TEAMS[t], `${pts(t)} очок`, `+${st.score[t].hit} перехоп., −${st.score[t].miss} збій`, 'mute'))),
-      theirs || btn('Відкрити слова обох команд', { 'data-a': 'reveal', 'data-ask': 'Усі вже назвали слова? Натисни ще раз' }, 'outline'),
-      actions(again, review),
+      two(...[0, 1].map(t => stat(TEAMS[t], `${pts(t)} очок`, `перехоплень: ${st.score[t].hit}, збоїв: ${st.score[t].miss}`, 'mute'))),
+      theirs,
+      theirs ? actions(again, review) : actions(btn('Відкрити слова обох команд', { 'data-a': 'reveal', 'data-ask': 'Усі вже назвали слова? Натисни ще раз' }), st.me.admin ? btn('Грати ще раз', { 'data-a': 'again' }, 'outline') : '', review),
     ]
   }
   return [outcome('Кінець гри', teamColor(w), w === m ? 'Ви перемогли!' : 'Цього разу перемогли суперники', `Перемогла команда ${TEAMS[w]}. ${why}`, true), theirs, ours, actions(again, review)]

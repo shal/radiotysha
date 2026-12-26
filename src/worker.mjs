@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto'
 import QRCode from 'qrcode/lib/core/qrcode.js'
 import QRSvg from 'qrcode/lib/renderer/svg-tag.js'
 import HTML from '../index.html'
-import { act, fail, newRoom, view } from '../game.mjs'
+import { act, fail, limits, newRoom, view } from '../game.mjs'
 
 const MINUTE = 60_000
 const ROOM_TTL = 24 * 60 * MINUTE
@@ -100,11 +100,30 @@ export default {
 export class Room extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
+    limits.online = Number(env.ONLINE_MS) || limits.online
+    limits.adminGone = Number(env.ADMIN_GONE_MS) || limits.adminGone
     this.S = null
     this.seen = new Map()
     this.booted = Date.now()
-    this.seenIn = pub => this.seen.get(pub) ?? this.booted
-    ctx.blockConcurrencyWhile(async () => { this.S = (await ctx.storage.get('room')) ?? null })
+    this.stored = 0
+    // The object sleeps between messages and forgets memory, so an open socket counts as present and last-seen times live in storage.
+    this.seenIn = pub => this.connected().has(pub) ? Date.now() : this.seen.get(pub) ?? this.booted
+    ctx.blockConcurrencyWhile(async () => {
+      this.S = (await ctx.storage.get('room')) ?? null
+      this.seen = new Map(Object.entries((await ctx.storage.get('seen')) ?? {}))
+    })
+  }
+
+  connected() {
+    const tokens = new Set(this.ctx.getWebSockets().map(ws => ws.deserializeAttachment()?.token).filter(Boolean))
+    return new Set((this.S?.players ?? []).filter(p => tokens.has(p.id)).map(p => p.pub))
+  }
+
+  see(pub, now) {
+    this.seen.set(pub, now)
+    if (now - this.stored < 5000) return
+    this.stored = now
+    this.ctx.storage.put('seen', Object.fromEntries(this.seen))
   }
 
   ttl(S) {
@@ -154,7 +173,7 @@ export class Room extends DurableObject {
 
   snapshot(token, base, now) {
     const me = this.S.players.find(p => p.id === token)
-    if (me) this.seen.set(me.pub, now)
+    if (me) this.see(me.pub, now)
     return { ...view(this.S, token, this.seenIn, now), build: BUILD, room: this.S.code, url: `${base}/${this.S.code}` }
   }
 
@@ -177,7 +196,7 @@ export class Room extends DurableObject {
     try { ws.close(code === 1005 ? 1000 : code) } catch {}
     const { token } = ws.deserializeAttachment() ?? {}
     const me = this.S?.players.find(p => p.id === token)
-    if (me) this.seen.set(me.pub, Date.now())
+    if (me) { this.stored = 0; this.see(me.pub, Date.now()) }
   }
 
   async alarm() {

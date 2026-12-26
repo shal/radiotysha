@@ -55,7 +55,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
 .foot .btn.link{width:auto;min-height:40px;padding:0 var(--s1)}
 
 /* HUD + steps */
-.hud{display:flex;align-items:center;gap:var(--s2);min-height:32px}
+.hud{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);min-height:32px}
 .pill{display:flex;align-items:center;gap:var(--s1);height:32px;padding:0 var(--s3);border-radius:999px;background:var(--sunk)}
 .pill.me{background:var(--ink);color:var(--inv)}
 .pill .name{margin:0 var(--s1)}
@@ -127,6 +127,7 @@ button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:tran
 /* people */
 .teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:stretch}
 .teams .card{gap:0}
+.teams.edit{grid-template-columns:1fr}
 .teamhead{display:flex;align-items:center;gap:var(--s2);min-height:32px;font:700 14px/1.2 var(--d)}
 .av{flex:none;width:32px;height:32px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font:700 12px/1 var(--d)}
 .av.empty{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--mute);font-family:var(--b)}
@@ -182,7 +183,7 @@ details.summary>div{padding:0 var(--s4) var(--s4);display:flex;flex-direction:co
 .progress span{height:4px;border-radius:999px;background:var(--line)}.progress span.on{background:var(--hot)}
 .wave{display:block;width:132px;height:28px}
 .waitnum{font:800 64px/1 var(--d);text-align:center;padding:var(--s4) 0}
-.dim{opacity:.4;pointer-events:none}
+.dim,body.offline #app{opacity:.4;pointer-events:none}
 body.away #app{filter:blur(18px)}
 body.flash::after{content:"";position:fixed;inset:0;background:var(--hot);pointer-events:none;z-index:30;opacity:0;animation:flash .6s ease-out}
 @keyframes flash{from{opacity:.16}to{opacity:0}}

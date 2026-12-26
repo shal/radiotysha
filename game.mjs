@@ -3,8 +3,7 @@ import WORDS from './words.mjs'
 
 export const MAX_ROUNDS = 8
 export const MAX_PLAYERS = 12
-const ADMIN_GONE = 90_000
-const ONLINE = 20_000
+export const limits = { adminGone: 90_000, online: 20_000 }
 
 const uid = n => randomBytes(n).toString('hex')
 const same = (a, b) => a.join() === b.join()
@@ -265,7 +264,7 @@ function answerers(S) {
 
 const context = (S, seen, now) => {
   const ago = pub => now - (seen(pub) ?? 0)
-  return { online: pub => ago(pub) < ONLINE, adminGone: !!S.admin && ago(S.admin) > ADMIN_GONE }
+  return { online: pub => ago(pub) < limits.online, adminGone: !!S.admin && ago(S.admin) > limits.adminGone }
 }
 
 function upgrade(S) {
@@ -297,7 +296,7 @@ export function view(S, token, seen, now) {
   const base = { v: S.v, mode: S.mode, phase: S.phase }
   if (!me) {
     const claim = S.claims.find(c => c.token === token)
-    return { ...base, players: S.players.map(p => ({ who: p.pub, name: p.name })), pending: claim && { name: claim.name, num: claim.num, join: !!claim.join } }
+    return { ...base, players: S.players.map(p => ({ who: p.pub, name: p.name, team: p.team })), pending: claim && { name: claim.name, num: claim.num, join: !!claim.join } }
   }
   const ctx = context(S, seen, now)
   Object.assign(base, {

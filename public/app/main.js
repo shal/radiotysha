@@ -58,11 +58,11 @@ function show(j, ok, n) {
   const vt = document.startViewTransition && draw.k && k && k !== draw.k && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
   st = j; tidy()
   if (vt) { const t = document.startViewTransition(draw); for (const x of [t.ready, t.finished, t.updateCallbackDone]) x?.catch(() => {}) } else draw()
-  if (load.off) { load.off = false; untoast() }
+  if (load.off) { load.off = false; untoast(); document.body.classList.remove('offline') }
 }
 async function load() {
   const n = ++asked
-  try { const r = await call('/api/state'); show(await r.json(), r.ok, n) } catch { if (n >= shown) { load.off = true; toast("Немає зв'язку. Перепідключаємось… Слова й хід збережено.", '', 0) } }
+  try { const r = await call('/api/state'); show(await r.json(), r.ok, n) } catch { if (n >= shown) { load.off = true; toast("Немає зв'язку. Перепідключаємось… Слова й хід збережено.", '', 0); document.body.classList.add('offline') } }
 }
 let ws, ended = false
 const connected = () => ws?.readyState === 1

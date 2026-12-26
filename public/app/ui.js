@@ -76,7 +76,7 @@ export const player = (pl, tag, sub, acts = '') => row(`${av(pl.name, pl.team)}<
 export const emptySeat = () => row(`<span class="av empty">+</span><span class="grow t-smb mute">вільне місце</span>`, 'player')
 export const teamhead = t => `<span class="teamhead">${dot(teamColor(t))}${TEAMS[t]}</span>`
 export const teamCard = (t, rows) => card(teamhead(t) + rows.join(''))
-export const teams = (a, b) => `<div class="teams">${a}${b}</div>`
+export const teams = (a, b, cls = '') => `<div class="teams ${cls}">${a}${b}</div>`
 
 export function summary(id, label, n, inner) {
   return `<details class="summary" id="${id}"><summary><span>${label}${n != null ? `<span class="mute" style="font-weight:500"> · ${n}</span>` : ''}</span>${I.chev()}</summary><div>${inner}</div></details>`

@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test'
+import { game, roles, st, until, btn, app, fits, turn, next, answer, wrong } from './kit.mjs'
+
+test('phone: clue checks, waiting screens, two interceptions win, review, again', async ({ browser }) => {
+  const { ps } = await game(browser, 'phone')
+  let r = await roles(ps)
+  const s = await st(r.giver)
+  await expect(app(r.giver)).toContainText('Загадай код напарнику')
+  await expect(r.giver.locator('.flabel .chip')).toHaveText(s.code.map(String))
+  await expect(app(r.mates[0])).toContainText(`${s.enc} пише підказки`)
+  await expect(app(r.foes[0])).toContainText('пише підказки')
+  await expect(r.foes[0].locator('.timer .num')).toHaveText(/^0:0\d$/)
+  await fits(r.giver, 'P09-phone-giver')
+  await fits(r.mates[0], 'P18-phone-mate-wait')
+  await fits(r.foes[0], 'P18-phone-foe-wait')
+
+  const secret = s.words[s.code[0] - 1]
+  await r.giver.locator('#c0').fill(secret)
+  await r.giver.locator('#c1').fill('два')
+  await r.giver.locator('#c2').fill('два')
+  await btn(r.giver, 'Надіслати підказки').click()
+  await expect(r.giver.locator('#toast')).toContainText(`секретне слово «${secret}»`)
+  await r.giver.locator('#c0').fill('один')
+  await btn(r.giver, 'Надіслати підказки').click()
+  await expect(r.giver.locator('#toast')).toContainText('Підказка «два» вже була')
+
+  await r.giver.reload()
+  await expect(r.giver.locator('#c0')).toHaveValue('один')
+  await r.giver.locator('#c2').fill('три')
+  await r.giver.locator('#c0').press('Enter')
+  await expect(r.giver.locator('#c1')).toBeFocused()
+  await r.giver.locator('#c2').press('Enter')
+  for (const p of ps) await until(p, () => window.st.phase === 'own')
+  await answer(ps, r.t, s.code)
+  for (const p of ps) await until(p, () => window.st.phase === 'result')
+  await expect(app(r.giver)).toContainText('Ви відгадали код')
+  await next(ps)
+  await turn(ps)
+  await next(ps)
+
+  for (let k = 0; k < 2; k++) {
+    for (const p of ps) await until(p, () => window.st.phase === 'clues')
+    r = await roles(ps)
+    if (r.t === 0) { await turn(ps); await next(ps); r = await roles(ps) }
+    const t = await turn(ps, { hit: true })
+    await expect(app(t.foes[0])).toContainText('Ви перехопили код!')
+    await expect(app(t.giver)).toContainText('Суперники перехопили ваш код')
+    if (k === 0) await expect(app(t.giver)).toContainText('Ще одне перехоплення — і Маяк виграє')
+    await next(ps)
+  }
+  for (const p of ps) await until(p, () => window.st.phase === 'over')
+  const r0 = await st(ps[0])
+  expect(r0.winner).toBe(0)
+  await expect(app(ps[0])).toContainText('Ви перемогли!')
+  await expect(app(ps[0])).toContainText('двічі перехопила код')
+  await expect(app(ps[1])).toContainText('Слова суперників')
+
+  await btn(ps[1], 'Огляд гри').click()
+  await expect(ps[1].locator('h1')).toHaveText('Огляд гри')
+  await expect(ps[1].locator('.round')).toHaveCount(r0.round)
+  await fits(ps[1], 'P30-review')
+  await ps[1].locator('[data-rteam="0"]').click()
+  await expect(ps[1].locator('.round .t-cap.ok')).not.toHaveCount(0)
+  await ps[1].locator('.bar [data-review]').click()
+
+  await expect(app(ps[1])).toContainText('Нову гру починає адмін')
+  await btn(ps[0], 'Грати ще раз').click()
+  for (const p of ps) await until(p, () => window.st.phase === 'clues' && window.st.round === 1)
+  await expect(app(ps[0])).toContainText('Ваші слова на всю гру')
+})
+
+test('a lone answerer sends straight away', async ({ browser }) => {
+  const { ps } = await game(browser, 'phone')
+  const r = await roles(ps)
+  const code = (await st(r.giver)).code
+  await r.giver.locator('#c0').fill('а1'); await r.giver.locator('#c1').fill('а2'); await r.giver.locator('#c2').fill('а3')
+  await btn(r.giver, 'Надіслати підказки').click()
+  await until(r.mates[0], () => window.st.answering)
+  await expect(btn(r.mates[0], 'Вибери слово')).toBeDisabled()
+  await r.mates[0].locator(`#app [data-pick][data-i="0"][data-n="${code[0]}"]`).click()
+  await r.mates[0].locator(`#app [data-pick][data-i="1"][data-n="${code[1]}"]`).click()
+  await r.mates[0].locator(`#app [data-pick][data-i="2"][data-n="${code[2]}"]`).click()
+  await btn(r.mates[0], `Надіслати ${code.join('‑')}`).click()
+  for (const p of ps) await until(p, () => window.st.phase === 'result')
+})

@@ -10,12 +10,13 @@
     "start": "wrangler dev --ip 0.0.0.0",
     "deploy": "wrangler deploy",
     "test": "node test.mjs",
-    "test:browser": "node e2e.mjs"
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "wrangler": "^4.177.0"
   }
 }
