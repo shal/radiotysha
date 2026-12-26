@@ -173,7 +173,8 @@ export class Room extends DurableObject {
     this.push(ws, a, Date.now())
   }
 
-  webSocketClose(ws) {
+  webSocketClose(ws, code) {
+    try { ws.close(code === 1005 ? 1000 : code) } catch {}
     const { token } = ws.deserializeAttachment() ?? {}
     const me = this.S?.players.find(p => p.id === token)
     if (me) this.seen.set(me.pub, Date.now())

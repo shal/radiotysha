@@ -75,6 +75,39 @@ const steps = {
     await enter(b, 'Соломія'); const d = await phone(x.url, 360, 640); await enter(d, 'Максиміліан-Юрій'); x.ps.push(c, b, d)
     await x.ps[0].sees('Почати гру'); await x.ps[0].shot('04-lobby-admin'); await d.shot('05-lobby-member', true)
   },
+  async 'lobby on small phones: code on one line, share text, icons'(x) {
+    const a = x.ps[0]
+    for (const w of [320, 375, 430]) {
+      await a.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 700, deviceScaleFactor: 1, mobile: true }); await sleep(150)
+      const [h, size, text] = await a.js("(()=>{const e=document.querySelector('.invite .big');return [e.getBoundingClientRect().height,parseFloat(getComputedStyle(e).fontSize),e.textContent]})()")
+      assert.equal(text, await a.js('room')); assert(h < size * 1.5, `room code wraps at ${w}px: ${h}px high`)
+      assert(await a.js('document.documentElement.scrollWidth<=innerWidth'), `lobby overflows at ${w}px`)
+    }
+    await a.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: true })
+    await a.js("navigator.share=o=>{window.shared=o;return Promise.resolve()}"); await a.tap('Надіслати посилання')
+    const shared = await a.js('window.shared'); assert(shared.text.includes(await a.js('room')), JSON.stringify(shared)); assert.equal(shared.url, x.url)
+    assert(await a.js("!!document.querySelector('meta[name=format-detection][content=\"telephone=no\"]')"))
+    const icon = await a.js("fetch('/manifest.webmanifest').then(r=>r.json()).then(async m=>{const i=m.icons.find(i=>i.purpose==='maskable');const r=await fetch(i.src);return r.ok&&r.headers.get('content-type')})"); assert.equal(icon, 'image/png')
+  },
+  async 'a confirm button stays armed through pushes, then resets'(x) {
+    const [a, , , d] = x.ps, ask = "[...document.querySelectorAll('button[data-ask]')].find(b=>b.checkVisibility())"
+    await a.until(`!!${ask}`, 'confirm button')
+    const label = await a.js(`${ask}.textContent`), question = await a.js(`${ask}.dataset.ask`)
+    await a.js(`(()=>{const b=${ask};b.old=1;b.click()})()`); assert.equal(await a.js(`${ask}.textContent`), question)
+    const me = await d.js("st.players.find(p=>p.me)"); await d.js(`send('move',{who:${JSON.stringify(me.who)},team:${1 - me.team}})`)
+    await a.until(`st.players.find(p=>p.who===${JSON.stringify(me.who)}).team===${1 - me.team}`)
+    await a.js("for(const k in cache)delete cache[k];draw()")
+    assert.equal(await a.js(`${ask}.old`), undefined, 'button was not re-rendered')
+    assert.equal(await a.js(`${ask}.textContent`), question); assert(await a.js(`${ask}.classList.contains('sure')`))
+    await sleep(4200); assert.equal(await a.js(`${ask}.textContent`), label)
+    await d.js(`send('move',{who:${JSON.stringify(me.who)},team:${me.team}})`); await a.until(`st.players.find(p=>p.who===${JSON.stringify(me.who)}).team===${me.team}`)
+  },
+  async 'secrets blur when the app goes to the background'(x) {
+    const a = x.ps[0], flip = h => a.js(`(()=>{Object.defineProperty(document,'hidden',{value:${h},configurable:true});document.dispatchEvent(new Event('visibilitychange'))})()`)
+    await flip(true); assert.match(await a.js("getComputedStyle(document.querySelector('#act')).filter"), /blur/)
+    await flip(false); assert.equal(await a.js("getComputedStyle(document.querySelector('#act')).filter"), 'none')
+    await a.js("delete document.hidden"); await a.until('ws?.readyState===1', 'socket back')
+  },
   async 'live game to the end'(x) {
     const ps = x.ps; for (const p of ps) await p.until('ws?.readyState===1', 'socket'); await ps[0].tap('Почати гру'); for (const p of ps) await p.sees('Раунд 1')
     for (let i = 0; i < 4; i++) {
@@ -94,13 +127,21 @@ const steps = {
   async 'phone game, picks, pass, late join, re-entry'(x) {
     const ps = x.ps; await ps[0].tap('Керування грою'); await ps[0].tap('Змінити команди', 2); await ps[0].tap('У телефоні'); await ps[1].sees('Можна грати й на відстані'); await ps[0].tap('Почати гру')
     for (const p of ps) await p.until("st.phase==='clues'&&st.round===1")
+    await ps[3].cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true }); await sleep(150)
+    assert.deepEqual(await ps[3].js("[...document.querySelectorAll('.steps li')].filter(l=>l.scrollWidth>l.clientWidth+1).map(l=>l.textContent)"), [], 'step labels overflow at 320px')
+    assert(await ps[3].js('document.documentElement.scrollWidth<=innerWidth'), 'game overflows at 320px')
+    await ps[3].cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 1, mobile: true })
     let g = await giver(ps); await g.tap('Передати хід іншому', 2).catch(async () => { await g.tap('Керування грою'); await g.tap('Передати хід іншому', 2) })
     await sleep(1500); const g2 = await giver(ps); assert(g2 && g2 !== g); g = g2
     const turn = async k => {
       for (const p of ps) await p.until("st.phase==='clues'"); const g = await giver(ps)
       for (const i of [0, 1, 2]) await g.type('#c' + i, `натяк ${k}${i}`)
       await sleep(1400); assert.equal(await g.js("document.querySelector('#c2').value"), `натяк ${k}2`); if (k === 0) await g.shot('11-phone-giver')
-      await g.tap('Надіслати підказки')
+      if (k === 1) {
+        const enter = id => g.js(`document.querySelector('#${id}').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`)
+        await g.js("document.querySelector('#c0').focus()"); await enter('c0'); assert.equal(await g.js('document.activeElement.id'), 'c1')
+        assert.equal(await g.js("document.querySelector('#c2').enterKeyHint"), 'send'); await enter('c2')
+      } else await g.tap('Надіслати підказки')
       const answer = async (p, name) => { for (const i of [0, 1, 2]) await p.js(`document.querySelector('[data-guess]').closest('.card').querySelector('[data-i="${i}"][data-n="${i + 1}"]').click()`); if (name) await p.shot(name); await p.tap('Надіслати 1') }
       if (k > 1) { const foe = []; for (const p of ps) if (await p.js('st.turn!==st.me.team')) foe.push(p); await foe[0].sees('Перехопіть'); await answer(foe[0], k === 2 && '12-phone-hit') }
       for (const p of ps) if (p !== g && await p.js('st.turn===st.me.team')) { await p.sees('Відгадай код'); await answer(p) }

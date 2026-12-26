@@ -6,7 +6,7 @@
 <meta property="og:title" content="Радіотиша: командна гра для вечірки">
 <meta property="og:description" content="Гра для компанії від 4 людей. Передай код своїм так, щоб чужі не зрозуміли. Без реєстрації.">
 <meta property="og:image" content="{{BASE}}/og.png"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0f2f36"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.png"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f2f36"><meta name="format-detection" content="telephone=no"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon.png"><link rel="manifest" href="/manifest.webmanifest">
 <style>
 :root{--bg:#0f2f36;--card:#f6f1e3;--ink:#17262a;--soft:#5d6b6b;--line:#d9d1bb;--edge:#8b8872;--t0:#ffb52e;--t1:#62d2c6}
 *{box-sizing:border-box}
@@ -73,6 +73,22 @@ h2:focus{outline:0}
 .quiet button.alt{color:var(--card);border-color:#b9cdcc}#dnote input{margin:0}
 .wave{display:block;width:100%;height:28px;margin:2px 0 8px;fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.wave path{stroke:var(--t0)}.wave path+path{stroke:var(--t1)}
 @media(max-width:359px){.words{grid-template-columns:1fr}}
+:root{color-scheme:dark}
+html{scroll-padding-bottom:96px}
+main{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+#err{left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right))}
+#tut{padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+button,summary,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{transition:transform .08s,filter .08s}
+button:active:not(:disabled){filter:brightness(.9);transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active:not(:disabled){transform:none}}
+input{scroll-margin-bottom:96px}
+button:focus-visible,input:focus-visible{outline-color:#7fc4ff}
+.invite>div{flex:1;container-type:inline-size}
+.invite .big{font-size:min(40px,19cqi);white-space:nowrap}
+.steps{font-size:clamp(10.5px,3.2vw,12.5px)}.steps li{overflow-wrap:anywhere;hyphens:auto}
+.steps li.skip{text-decoration:none;opacity:.45}
+body.away #act,body.away #words,body.away #log{filter:blur(18px)}
 </style></head><body><div id="err" role="alert"></div><div id="say" class="sr" role="status"></div>
 <div id="tut" role="dialog" aria-modal="true" aria-label="Як грати"></div><main><div id="req"></div><div id="top"></div><div id="act"></div><div id="words"></div><div id="log"></div><div id="board"></div><div id="foot"></div></main>
 <script>
@@ -92,7 +108,12 @@ function swap(box,html){const a=box.contains(document.activeElement)?document.ac
   for(const[i,v]of typed)if($(i))$(i).value=v
   for(const i of open)if(i&&$(i))$(i).open=true
   box.querySelectorAll('input[data-k]').forEach(e=>e.value=store[st.game+e.dataset.k]||'')
+  const re=armedBtn(box);if(re)arm(re)
   if(a){const e=[...box.querySelectorAll('button,input')].find(e=>sig(e)===key);e?.focus({preventScroll:true});if(caret!=null)e?.setSelectionRange?.(caret,caret)}}
+let armed=null
+function arm(b){b.was??=b.textContent;b.textContent=b.dataset.ask;b.classList.add('sure')}
+const armedBtn=box=>armed&&[...box.querySelectorAll('button[data-ask]')].find(e=>sig(e)===armed.sig)
+function disarm(){const b=armedBtn(document);armed=null;clearTimeout(disarm.t);if(b?.was!=null){b.textContent=b.was;b.was=null;b.classList.remove('sure')}}
 function put(i,html){if(cache[i]===html)return;cache[i]=html;swap($(i),html)}
 document.addEventListener('input',e=>{if(e.target.dataset.k)store[st.game+e.target.dataset.k]=e.target.value})
 function err(m){$('err').textContent=m;$('err').style.display='block';clearTimeout(err.t);err.t=setTimeout(()=>$('err').style.display='none',3500)}
@@ -145,7 +166,7 @@ function result(t,head){const r=st.history[t].at(-1);if(!r)return'';const us=t==
   ${r.hit?`<div class="res"><span>${us?'Суперники перехоплювали':'Ви перехоплювали'}: ${r.hit.join('‑')}</span><b>${hit?'перехоплено!':'не вийшло'}</b></div>`:''}</div>`}
 function act(){const m=st.me.team,us=st.turn===m,e=esc(st.enc),T=tag(st.turn)
   if(st.phase==='clues'){
-    if(st.mine)return turn('Загадай код напарнику',`<p>По одній підказці до кожного слова. Код ${st.code.join('‑')} бачиш тільки ти.</p>${st.code.map((n,i)=>`<div class="row"><label for="c${i}"><span class="n">${n}</span>${hidden?'':esc(st.words[n-1])}</label><input id="c${i}" data-k="|${st.round}|c${i}" maxlength="60" autocomplete="off" placeholder="Твоя підказка"></div>`).join('')}<button data-clues>Надіслати підказки</button><details id="dhint" style="margin-top:14px"><summary>Не знаю, що написати</summary><p class="soft" style="margin-top:8px">Підійде слово, фраза, фільм, спільний спогад. Для «море» можна написати «Одеса», «відпустка» чи «синє».</p><p class="soft" style="margin:0">Не можна писати саме слово, натякати на його літери чи номер або повторювати старі підказки.</p></details>`)
+    if(st.mine)return turn('Загадай код напарнику',`<p>По одній підказці до кожного слова. Код ${st.code.join('‑')} бачиш тільки ти.</p>${st.code.map((n,i)=>`<div class="row"><label for="c${i}"><span class="n">${n}</span>${hidden?'':esc(st.words[n-1])}</label><input id="c${i}" data-k="|${st.round}|c${i}" maxlength="60" autocomplete="off" enterkeyhint="${i<2?'next':'send'}" placeholder="Твоя підказка"></div>`).join('')}<button data-clues>Надіслати підказки</button><details id="dhint" style="margin-top:14px"><summary>Не знаю, що написати</summary><p class="soft" style="margin-top:8px">Підійде слово, фраза, фільм, спільний спогад. Для «море» можна написати «Одеса», «відпустка» чи «синє».</p><p class="soft" style="margin:0">Не можна писати саме слово, натякати на його літери чи номер або повторювати старі підказки.</p></details>`)
     return us?wait(`${e} загадує код`,`${away()}<p>Це твій напарник. Зараз будуть три підказки до ваших слів, і ти спробуєш відгадати код.</p><p class="soft" style="margin:0">Не підглядай у телефон напарника, там відповідь.</p>`)
       :wait(`Загадують суперники: ${e}`,st.round===1?'<p style="margin:0">Скоро побачиш їхні підказки. У першому раунді просто запам\'ятовуй, перехоплювати ще не можна.</p>':'<p style="margin:0">Щойно підказки будуть готові, ви першими спробуєте перехопити код.</p>')}
   if(st.phase==='hit'){
@@ -202,10 +223,10 @@ const WAVE='<svg class="wave" viewBox="0 0 320 28" aria-hidden="true"><path d="M
 const homeLink='<button class="link" data-home>На головну: інша гра</button>'
 const createCard='<div class="card"><h2>Нова гра</h2><p class="soft">Створи гру й покажи друзям QR-код. Реєстрація не потрібна.</p><button data-create>Створити гру</button></div>'
 function home(last){put('top','<h1>Радіотиша</h1>'+WAVE+'<p class="on-dark">Гра для компанії від 4 людей. Дві команди, у кожного свій телефон. Передай код своїм так, щоб чужі не зрозуміли.</p>')
-  put('act',`${last?`<button class="go" data-room="${esc(last)}">Повернутися до гри ${esc(last)}</button>`:''}${createCard}<form class="card" id="enter"><div class="row"><label for="rc">Маєш код гри?</label><input id="rc" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 цифр"></div><button>Зайти</button></form>`)
+  put('act',`${last?`<button class="go" data-room="${esc(last)}">Повернутися до гри ${esc(last)}</button>`:''}${createCard}<form class="card" id="enter"><div class="row"><label for="rc">Маєш код гри?</label><input id="rc" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" maxlength="6" autocomplete="off" placeholder="6 цифр"></div><button>Зайти</button></form>`)
   put('foot',help+'<p class="on-dark">Без реєстрації. Імена й ігри видаляються за добу після останнього ходу.</p>')}
 function gone(){if(store.last===room)delete store.last;delete store['pid:'+room]
-  ended=true;ws?.close();clearInterval(poll);tut=-1;drawTut();put('req','');put('top','<h1>Радіотиша</h1>'+WAVE);put('act',`<div class="card"><h2>Гри ${esc(room)} вже немає</h2><p style="margin:0">Перевір код або створи нову.</p></div>${createCard}`);for(const i of ['board','words','log'])put(i,'');put('foot',homeLink)}
+  ended=true;const s=ws;ws=null;s?.close();clearInterval(poll);tut=-1;drawTut();put('req','');put('top','<h1>Радіотиша</h1>'+WAVE);put('act',`<div class="card"><h2>Гри ${esc(room)} вже немає</h2><p style="margin:0">Перевір код або створи нову.</p></div>${createCard}`);for(const i of ['board','words','log'])put(i,'');put('foot',homeLink)}
 async function create(){if(busy)return;busy=true;try{const r=await call('/api/create',{method:'POST'}),j=await r.json();if(r.ok)return location.href='/'+j.room;err(j.error)}catch{err("Немає зв'язку, спробуй ще раз")}busy=false}
 async function start(){if(room){load();connect();poll=setInterval(()=>document.hidden||busy||(connected()?Date.now()-ws.at>10000&&sync():load()),1200);return}
   home()
@@ -219,7 +240,7 @@ function draw(){
     for(const i of ['board','words','log'])put(i,'')
     if(st.pending){put('act',`<div class="card"><h2>Чекаємо на дозвіл</h2><p>${st.phase==='lobby'?'Адмін або твій напарник':st.pending.join?'Хтось із команди, де менше людей,':'Хтось із твоєї команди'} має натиснути «Пустити» для імені ${esc(st.pending.name)}. Скажи їм номер:</p><p class="num">${st.pending.num}</p><button class="alt" data-a="cancel">Скасувати</button></div>`);put('foot',homeLink);return}
     const back=st.players.map(p=>`<button class="alt" style="margin-top:8px" data-claim="${p.who}">${esc(p.name)}</button>`).join(''),lob=st.phase==='lobby'
-    const form=`<form class="card" id="join"><div class="row"><label for="nm">${lob?'Як тебе звати?':'Ще не в грі? Напиши ім\'я'}</label><input id="nm" maxlength="16" autocomplete="off"></div><button>${lob?'Приєднатися':'Попроситися в гру'}</button>${st.players.length?'':'<p class="soft" style="margin:10px 0 0">Хто заходить першим, той адмін: ділить команди й починає гру.</p>'}</form>`
+    const form=`<form class="card" id="join"><div class="row"><label for="nm">${lob?'Як тебе звати?':'Ще не в грі? Напиши ім\'я'}</label><input id="nm" maxlength="16" autocomplete="off" autocapitalize="words" enterkeyhint="go"></div><button>${lob?'Приєднатися':'Попроситися в гру'}</button>${st.players.length?'':'<p class="soft" style="margin:10px 0 0">Хто заходить першим, той адмін: ділить команди й починає гру.</p>'}</form>`
     put('act',lob?form+(back?`<details class="card" id="dback"><summary>Я вже в грі, але мене викинуло</summary>${back}</details>`:''):`<div class="card"><h2>Гра вже йде. Хто ти?</h2><p class="soft">Щоб повернутися, потрібен дозвіл твоєї команди.</p>${back}</div>${form}`)
     put('foot',help+homeLink);return}
   if(!store.seen&&tut<0&&!draw.shown){draw.shown=true;tut=0;drawTut()}
@@ -234,13 +255,15 @@ function draw(){
   put('log',isLive?(over?'':notes()):log(1-st.me.team)+log(st.me.team))
   put('foot',`<p class="on-dark">${[0,1].map(t=>`${tag(t)} ${names(t)}`).join('<br>')}<br>Гра ${room}</p>`+takeover()+help+(canPass&&!st.me.admin?passBtn('link'):'')+(st.me.admin?`<details id="dadm"><summary>Керування грою</summary>${canPass?passBtn('ghost'):''}${over?'':'<button class="ghost" data-a="finish" data-ask="Слова побачать усі. Натисни ще раз">Завершити й відкрити слова</button><button class="ghost" data-a="again" data-ask="Рахунок зникне. Натисни ще раз">Почати заново з новими словами</button>'}<button class="ghost" data-a="lobby" data-ask="Гра закінчиться. Натисни ще раз">Змінити команди</button>${wipe}</details>`:'')+homeLink)
   const k=st.key+st.me.name;if(draw.k!==k){$('say').textContent=[...$('act').querySelectorAll('.badge,h2')].slice(0,2).map(e=>e.textContent).join('. ');document.title=($('act').querySelector('.mine')?'Твій хід · ':'')+'Радіотиша';if(draw.k){if(document.activeElement?.tagName!=='INPUT')scrollTo(0,0);if($('act').querySelector('.mine'))navigator.vibrate?.(200)}draw.k=k}}
-function copy(x){const a=document.createElement('textarea');a.value=x;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tut>=0)goTut(TUT.length)})
+async function copy(x){try{await navigator.clipboard.writeText(x);return true}catch{const a=document.createElement('textarea');a.value=x;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tut>=0)goTut(TUT.length)
+  const m=e.key==='Enter'&&e.target.id?.match(/^c([0-2])$/);if(!m)return;e.preventDefault()
+  if(m[1]<2)$('c'+(+m[1]+1))?.focus();else document.querySelector('[data-clues]')?.click()})
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='enter'){const c=$('rc').value.trim();return /^(\d{4}|\d{6})$/.test(c)?location.href='/'+c:err('Код гри — це 6 цифр')}send('join',{name:$('nm').value,ready:store.seen==='1'})})
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
-  if(d.ask&&!b.sure){b.sure=Date.now();b.was=b.textContent;b.textContent=d.ask;b.classList.add('sure');setTimeout(()=>{b.sure=0;b.textContent=b.was;b.classList.remove('sure')},4000);return}
-  if(d.ask&&b.sure&&Date.now()-b.sure<700)return
-  if(d.ask)b.sure=0
+  if(d.ask){if(armed?.sig!==sig(b)){disarm();armed={sig:sig(b),t:Date.now()};arm(b);disarm.t=setTimeout(disarm,4000);$('say').textContent=d.ask;return}
+    if(Date.now()-armed.t<700)return
+    clearTimeout(disarm.t);armed=null}
   if(d.tut)goTut(+d.tut)
   else if(d.pick){const p=d.pick==='ex'?ex:picks[d.pick],n=+d.n;p.forEach((x,j)=>{if(x===n)p[j]=0});p[+d.i]=n;d.pick==='ex'?drawTut():draw()}
   else if('guess' in d)send('guess',{key:st.key,code:picks[st.key]})
@@ -252,12 +275,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if('create' in d)create()
   else if('home' in d)location.href='/'
   else if(d.room)location.href='/'+d.room
-  else if('copy' in d){if(navigator.share)navigator.share({title:'Радіотиша',text:`Гра ${room}`,url:st.url}).catch(()=>{});else b.textContent=copy(st.url)?'Посилання скопійовано':'Не вийшло, продиктуй код'}
+  else if('copy' in d){if(navigator.share)navigator.share({title:'Радіотиша',text:`Заходь у Радіотишу, код гри ${room}`,url:st.url}).catch(()=>{});else copy(st.url).then(ok=>{b.textContent=ok?'Посилання скопійовано':'Не вийшло, продиктуй код'})}
   else if(d.ref)send('allow',{ref:d.ref,yes:!!d.yes})
   else if(d.claim)send('claim',{who:d.claim})
   else if(d.move)send('move',{who:d.move,team:+d.to})
   else if(d.kick)send('kick',{who:d.kick})
   else if(d.a)send(d.a,{key:st.key})})
-document.addEventListener('visibilitychange',()=>{if(!room||ended)return;if(document.hidden)return ws?.close();load();connect()})
+const veil=on=>document.body.classList.toggle('away',on)
+addEventListener('pagehide',()=>veil(true));addEventListener('pageshow',()=>veil(false))
+document.addEventListener('visibilitychange',()=>{veil(document.hidden);if(!room||ended)return;if(document.hidden){const s=ws;ws=null;return s?.close()}load();connect()})
 start()
 </script></body></html>
