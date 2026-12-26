@@ -33,43 +33,51 @@ const all = (R, P) => Promise.all(P.map(p => get(R, p)))
 const swap = c => [c[1], c[0], c[2]]
 let n = 0
 
-async function phoneTurn(R, P, own, hit) {
+async function answer(R, P, who, key, code) {
+  await yes(call(R, P[who[0]], 'guess', { key, code }))
+  if (who.length > 1) {
+    const s = await get(R, P[who[1]])
+    assert.deepEqual([s.prop.code, s.prop.mine, s.phase === (who.hit ? 'hit' : s.phase)], [code, false, true])
+    await yes(call(R, P[who[1]], 'guess', { key, code }))
+  }
+}
+async function turn(R, P, own, hit, live) {
   let v = await all(R, P)
   const { turn, round, key } = v[0], w = v.findIndex(s => s.mine), code = v[w].code
   assert.equal(v.filter(s => s.mine).length, 1)
   assert.equal(v[w].me.team, turn)
   v.forEach((s, i) => assert(i === w || (!s.code && !s.clues && !s.theirs)))
-  const mate = v.findIndex((s, i) => s.me.team === turn && i !== w), foe = v.findIndex(s => s.me.team !== turn)
+  const mates = v.flatMap((s, i) => s.me.team === turn && i !== w ? [i] : []), foes = v.flatMap((s, i) => s.me.team !== turn ? [i] : [])
   const clues = [1, 2, 3].map(() => 'підказка ' + n++)
-  await no(call(R, P[foe], 'clues', { key, clues }))
-  await no(call(R, P[w], 'clues', { key, clues: [`ой ${v[w].words[0]}, так`, 'а', 'б'] }))
-  await yes(call(R, P[w], 'clues', { key, clues }))
+  if (live) {
+    await no(call(R, P[w], 'draft', { key, i: 0, text: clues[0] }))
+    await no(call(R, P[w], 'clues', { key, clues }))
+    await yes(call(R, P[foes[0]], 'draft', { key, i: 0, text: clues[0] }))
+    assert.equal((await get(R, P[w])).draft[0], clues[0])
+    await yes(call(R, P[foes.at(-1)], 'clues', { key, clues }))
+  } else {
+    await no(call(R, P[foes[0]], 'clues', { key, clues }))
+    await no(call(R, P[w], 'clues', { key, clues: [`ой ${v[w].words[0]}, так`, 'а', 'б'] }))
+    await yes(call(R, P[w], 'clues', { key, clues }))
+  }
   let k = (await get(R, P[0])).key
   if (round > 1) {
-    await no(call(R, P[mate], 'guess', { key: k, code }))
-    await yes(call(R, P[foe], 'guess', { key: k, code: hit ? code : swap(code) }))
+    await no(call(R, P[mates[0]], 'guess', { key: k, code }))
+    await answer(R, P, foes, k, hit ? code : swap(code))
     v = await all(R, P); v.forEach((s, i) => assert(i === w || !s.code)); k = v[0].key
   }
-  for (const i of [w, foe]) await no(call(R, P[i], 'guess', { key: k, code }))
-  await yes(call(R, P[mate], 'guess', { key: k, code: own ? code : swap(code) }))
+  for (const i of [w, foes[0]]) await no(call(R, P[i], 'guess', { key: k, code }))
+  await answer(R, P, mates, k, own ? code : swap(code))
   k = (await get(R, P[0])).key
   await yes(call(R, P[0], 'next', { key: k }))
   await no(call(R, P[1], 'next', { key: k }))
+  return { code, w }
 }
+const phoneTurn = (R, P, own, hit) => turn(R, P, own, hit, false)
+const liveTurn = (R, P, own = 1, hit = 0) => turn(R, P, own, hit, true)
 async function phoneRound(R, P, own, hit) {
   await phoneTurn(R, P, own[0], hit[1]); await phoneTurn(R, P, own[1], hit[0])
   return get(R, P[0])
-}
-async function liveTurn(R, P, mark = {}) {
-  const v = await all(R, P), w = v.findIndex(s => s.mine), key = v[0].key
-  assert.equal(v.filter(s => s.code).length, 1)
-  await no(call(R, P[(w + 1) % P.length], 'open', { key }))
-  await yes(call(R, P[w], 'open', { key }))
-  const s = await get(R, P[(w + 1) % P.length])
-  assert.deepEqual(s.code, v[w].code)
-  for (const what of Object.keys(mark)) await yes(call(R, P[0], 'mark', { key: s.key, what, on: true }))
-  await yes(call(R, P[1], 'next', { key: s.key }))
-  return { code: v[w].code, w }
 }
 
 const tests = {
@@ -87,31 +95,75 @@ const tests = {
     await yes(call(R, P[2], 'reveal')); assert((await get(R, P[0])).theirs); await again()
     for (let i = 1; i <= 8; i++) { s = await phoneRound(R, P, [1, 1], [0, 0]); assert.equal(s.phase, i < 8 ? 'clues' : 'over') }
   },
-  async 'live mode: fixed words, spaced codes, optional score'() {
+  async 'live mode: opponents type the clues, same rules and limit'() {
     const [R, P] = await seat(FOUR)
     await yes(call(R, P[0], 'start'))
     const words = (await all(R, P)).map(s => s.words), codes = []
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 16; i++) {
       const { code } = await liveTurn(R, P)
       assert(!codes.slice(-6).includes(code.join())); codes.push(code.join())
     }
+    let s = await get(R, P[0])
+    assert.deepEqual([s.phase, s.winner, s.reason], ['over', 'tie', 'points'])
     assert.deepEqual((await all(R, P)).map(s => s.words), words)
-    await liveTurn(R, P, { hit: 1 }); await liveTurn(R, P)
-    let s = await get(R, P[0]); assert.equal(s.score[1].hit, 1); assert.equal(s.phase, 'clues')
-    await liveTurn(R, P, { hit: 1 }); assert.equal((await get(R, P[0])).phase, 'clues')
-    await liveTurn(R, P); s = await get(R, P[0])
+    await yes(call(R, P[0], 'again', { key: s.key }))
+    await liveTurn(R, P); await liveTurn(R, P)
+    await liveTurn(R, P, 1, 1); await liveTurn(R, P)
+    s = await get(R, P[0]); assert.equal(s.score[1].hit, 1); assert.equal(s.phase, 'clues')
+    await liveTurn(R, P, 1, 1); await liveTurn(R, P); s = await get(R, P[0])
     assert.deepEqual([s.phase, s.winner, s.reason], ['over', 1, 'hit']); assert(s.theirs)
   },
-  async 'live mode: unmark, no interception in round 1, finish reveals'() {
+  async 'a team answer needs a second player, and either can change it'() {
+    const [R, P] = await seat(['А', 'Б', 'В', 'Г', 'Ґ', 'Д'], 'phone')
+    await yes(call(R, P[0], 'start'))
+    await phoneTurn(R, P, 1, 0); await phoneTurn(R, P, 1, 0)
+    let v = await all(R, P); const w = v.findIndex(s => s.mine), code = v[w].code
+    await yes(call(R, P[w], 'clues', { key: v[0].key, clues: ['раз', 'два', 'три'] }))
+    const foes = v.flatMap((s, i) => s.me.team !== v[0].turn ? [i] : []), mates = v.flatMap((s, i) => s.me.team === v[0].turn && i !== w ? [i] : [])
+    let k = (await get(R, P[0])).key
+    await yes(call(R, P[foes[0]], 'guess', { key: k, code: swap(code) }))
+    await yes(call(R, P[foes[1]], 'guess', { key: k, code }))
+    let s = await get(R, P[foes[0]]); assert.equal(s.phase, 'hit'); assert.deepEqual([s.prop.code, s.prop.mine], [code, false])
+    assert.equal((await get(R, P[mates[0]])).answering, false)
+    await yes(call(R, P[foes[2]], 'guess', { key: k, code }))
+    s = await get(R, P[0]); assert.equal(s.phase, 'own'); assert.equal(s.prop, null)
+    await answer(R, P, mates, s.key, code)
+    assert.equal((await get(R, P[0])).phase, 'result')
+  },
+  async 'live mode: round 1 has no interception, finish reveals'() {
     const [R, P] = await seat(FOUR)
     await yes(call(R, P[0], 'start'))
-    let v = await all(R, P), w = v.findIndex(s => s.mine)
-    await yes(call(R, P[w], 'open', { key: v[0].key }))
-    const key = (await get(R, P[0])).key
-    await yes(call(R, P[0], 'mark', { key, what: 'hit', on: true })); await yes(call(R, P[0], 'mark', { key, what: 'miss', on: true })); await yes(call(R, P[0], 'mark', { key, what: 'miss', on: false }))
-    assert.deepEqual((await get(R, P[0])).mark, { miss: false, hit: false })
-    await no(call(R, P[1], 'finish', { key })); await yes(call(R, P[0], 'finish', { key }))
+    const v = await all(R, P), w = v.findIndex(s => s.mine), foe = v.findIndex(s => s.me.team !== v[w].me.team)
+    await yes(call(R, P[foe], 'clues', { key: v[0].key, clues: ['а', 'б', 'в'] }))
+    const s0 = await get(R, P[0]); assert.equal(s0.phase, 'own')
+    await no(call(R, P[1], 'finish', { key: s0.key })); await yes(call(R, P[0], 'finish', { key: s0.key }))
     const s = await get(R, P[1]); assert.deepEqual([s.phase, s.winner, s.reason], ['over', null, 'ended']); assert(s.theirs)
+  },
+  async 'one word swap per team, only before the first clues'() {
+    const [R, P] = await seat(FOUR)
+    await yes(call(R, P[0], 'start'))
+    const v = await all(R, P), w = v.findIndex(s => s.mine), foe = v.findIndex(s => s.me.team !== v[w].me.team)
+    const before = v[w].words
+    await no(call(R, P[w], 'swap', { i: 7 }))
+    await yes(call(R, P[w], 'swap', { i: 2 }))
+    const after = (await get(R, P[w])).words
+    assert.notEqual(after[2], before[2]); assert.deepEqual([after[0], after[1], after[3]], [before[0], before[1], before[3]])
+    await no(call(R, P[w], 'swap', { i: 1 }))
+    await yes(call(R, P[foe], 'draft', { key: v[0].key, i: 0, text: 'щось' }))
+    await yes(call(R, P[foe], 'swap', { i: 0 }))
+    await no(call(R, P[foe], 'swap', { i: 0 }))
+  },
+  async 'the team can take a stuck turn'() {
+    const [R, P] = await seat(FOUR)
+    await yes(call(R, P[0], 'start'))
+    const v = await all(R, P), w = v.findIndex(s => s.mine), mate = v.findIndex((s, i) => i !== w && s.me.team === v[w].me.team), foe = v.findIndex(s => s.me.team !== v[w].me.team)
+    const admin = 0
+    if (mate !== admin) await no(call(R, P[mate], 'take', { key: v[0].key }))
+    await no(call(R, P[foe], 'take', { key: v[0].key }))
+    if (w !== admin && v[admin].me.team === v[w].me.team) {
+      await yes(call(R, P[admin], 'take', { key: v[0].key }))
+      const s = await get(R, P[admin]); assert(s.mine); assert.deepEqual(s.code, v[w].code)
+    }
   },
   async 'passing the turn gives a new person and a new code'() {
     const [R, P] = await seat(FOUR)
@@ -119,7 +171,6 @@ const tests = {
     let v = await all(R, P); const w = v.findIndex(s => s.mine), mate = v.findIndex((s, i) => i !== w && s.me.team === v[w].me.team), foe = v.findIndex((s, i) => i !== 0 && s.me.team !== v[w].me.team)
     await no(call(R, P[foe], 'pass', { key: v[0].key })); await yes(call(R, P[mate], 'pass', { key: v[0].key }))
     const u = await all(R, P); assert(u[mate].mine && !u[w].code); assert.notDeepEqual(u[mate].code, v[w].code)
-    await no(call(R, P[w], 'open', { key: v[0].key }))
   },
   async 'only the admin manages, and the role moves on'() {
     const [R, P] = await seat(FOUR)
@@ -201,7 +252,7 @@ const tests = {
     const [R, P] = await seat(FOUR, 'phone')
     await yes(call(R, P[0], 'start'))
     const check = async () => {
-      const strip = v => v.map(({ players, encOnline, adminGone, ...s }) => s)
+      const strip = v => v.map(({ players, encOnline, adminGone, now, ...s }) => s)
       const a = strip(await all(R, P)); await down(); await up(); assert.deepEqual(strip(await all(R, P)), a)
     }
     await check(); await phoneRound(R, P, [1, 1], [0, 0])
@@ -217,10 +268,10 @@ const tests = {
     const v = (await get(R, P[0])).v
     for (const body of ['null', '[]', '5', '{', '"x"']) assert.equal((await call(R, P[0], 'next', {}, body)).status, 400)
     for (const a of ['__proto__', 'constructor', 'toString']) assert.equal((await call(R, P[0], a)).status, 404)
-    for (const a of ['move', 'kick', 'allow', 'guess', 'clues', 'mark', 'open', 'pass', 'claim', 'mode']) for (const b of [{}, { who: {}, ref: [], code: {}, clues: 5, key: {} }, { who: null, key: null }]) await no(call(R, P[1], a, b))
+    for (const a of ['move', 'kick', 'allow', 'guess', 'clues', 'draft', 'swap', 'take', 'pass', 'claim', 'mode']) for (const b of [{}, { who: {}, ref: [], code: {}, clues: 5, key: {} }, { who: null, key: null }]) await no(call(R, P[1], a, b))
     assert.equal((await call(R, P[0], 'next', {}, 'x'.repeat(9000))).status, 413)
     assert.equal((await get(R, P[0])).v, v)
-    const [L, Q] = await seat(FOUR); for (const a of ['guess', 'clues', 'open', 'pass', 'finish', 'mark', 'next']) { const r = await call(L, Q[0], a, { key: '||' + '|lobby|', code: [1, 2, 3] }); assert(r.status < 500) }
+    const [L, Q] = await seat(FOUR); for (const a of ['guess', 'clues', 'draft', 'take', 'pass', 'finish', 'swap', 'next']) { const r = await call(L, Q[0], a, { key: '||' + '|lobby|', code: [1, 2, 3] }); assert(r.status < 500) }
   },
   async 'names are cleaned and limited'() {
     const R = await create(), t = tok()

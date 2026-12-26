@@ -62,14 +62,14 @@ function nextEnc(S, t) {
 
 function newRound(S) {
   Object.assign(S, { round: S.round + 1, turn: 0, phase: 'clues' })
-  S.cur = [0, 1].map(t => ({ enc: nextEnc(S, t), code: deal(S), clues: null, own: null, hit: null }))
+  S.cur = [0, 1].map(t => ({ enc: nextEnc(S, t), code: deal(S), clues: null, draft: ['', '', ''], own: null, hit: null, prop: null }))
 }
 
 function newGame(S) {
   if (team(S, 0).length < 2 || team(S, 1).length < 2) fail('У кожній команді має бути щонайменше двоє')
   const w = drawWords(S, 8)
   Object.assign(S, {
-    game: uid(6), words: [w.slice(0, 4), w.slice(4)], dealt: [], last: [null, null], round: 0, mark: null,
+    game: uid(6), words: [w.slice(0, 4), w.slice(4)], dealt: [], last: [null, null], round: 0, swapped: [false, false],
     history: [[], []], score: [{ hit: 0, miss: 0 }, { hit: 0, miss: 0 }], winner: null, reason: null, revealed: false,
   })
   newRound(S)
@@ -77,19 +77,10 @@ function newGame(S) {
 
 const ahead = S => [0, 1].map(t => S.score[t].hit >= 2 || S.score[1 - t].miss >= 2)
 
-function endsAfter(S) {
-  if (S.turn !== 1) return false
-  const score = S.score.map(s => ({ ...s }))
-  if (S.mark?.miss) score[S.turn].miss++
-  if (S.mark?.hit) score[1 - S.turn].hit++
-  return ahead({ score }).includes(true) || (S.mode === 'phone' && S.round >= MAX_ROUNDS)
-}
+const endsAfter = S => S.turn === 1 && (ahead(S).includes(true) || S.round >= MAX_ROUNDS)
 
 function advance(S) {
   const over = endsAfter(S)
-  if (S.mark?.miss) S.score[S.turn].miss++
-  if (S.mark?.hit) S.score[1 - S.turn].hit++
-  S.mark = null
   if (S.turn === 0) return Object.assign(S, { turn: 1, phase: 'clues' })
   if (!over) return newRound(S)
 
@@ -193,31 +184,43 @@ const actions = {
   reset(S, me) { adminOnly(S, me); Object.assign(S, { ...newRoom(S.used), v: S.v }) },
   finish(S, me) {
     inGame(S); adminOnly(S, me)
-    if (S.phase !== 'over') Object.assign(S, { phase: 'over', winner: null, reason: 'ended', revealed: true, mark: null })
+    if (S.phase !== 'over') Object.assign(S, { phase: 'over', winner: null, reason: 'ended', revealed: true })
   },
   pass(S, me) {
     if (S.phase !== 'clues') fail('Передати хід можна лише до підказок')
     if (me.team !== S.turn) adminOnly(S, me)
     Object.assign(S.cur[S.turn], { enc: nextEnc(S, S.turn), code: deal(S) })
   },
-  open(S, me) {
-    if (S.mode !== 'live' || S.phase !== 'clues' || S.cur[S.turn].enc !== me.pub) fail('Зараз не твій хід')
-    S.phase = 'result'
-    S.mark = { miss: false, hit: false }
+  take(S, me, b, ctx) {
+    inGame(S)
+    const c = S.cur[S.turn]
+    if (S.phase !== 'clues' || me.team !== S.turn || c.enc === me.pub || c.clues) fail('Зараз не можна')
+    if (ctx.online(c.enc) && !isAdmin(S, me)) fail('Загадувач на зв\'язку')
+    c.enc = S.last[S.turn] = me.pub
   },
-  mark(S, me, b) {
-    if (S.mode !== 'live' || S.phase !== 'result') fail('Зараз не можна')
-    S.mark ??= { miss: false, hit: false }
-    if (b.what === 'miss') S.mark.miss = b.on === true
-    if (b.what === 'hit' && S.round > 1) S.mark.hit = b.on === true
+  swap(S, me, b) {
+    inGame(S)
+    const t = me.team, c = S.cur[t], i = b.i
+    if (S.round !== 1 || S.phase !== 'clues' || S.turn > t || c.clues || (S.turn === t && c.draft.some(Boolean))) fail('Слово можна замінити лише до перших підказок')
+    if (S.swapped[t]) fail('Ваша команда вже замінила слово')
+    if (![0, 1, 2, 3].includes(i)) fail('Обери слово')
+    S.words[t][i] = drawWords(S, 1)[0]
+    S.swapped[t] = true
+  },
+  draft(S, me, b) {
+    inGame(S)
+    const c = S.cur[S.turn], i = b.i
+    if (S.mode !== 'live' || S.phase !== 'clues' || me.team === S.turn) fail('Зараз не можна')
+    if (![0, 1, 2].includes(i)) fail('Немає такої підказки')
+    c.draft[i] = clean(b.text, 60)
   },
   clues(S, me, b) {
-    const t = S.turn
-    if (S.mode !== 'phone' || S.phase !== 'clues' || S.cur[t].enc !== me.pub) fail('Зараз не твій хід')
+    const t = S.turn, live = S.mode === 'live'
+    if (S.phase !== 'clues' || (live ? me.team === t : S.cur[t].enc !== me.pub)) fail('Зараз не твій хід')
     const clues = (Array.isArray(b.clues) ? b.clues : []).map(x => clean(x, 60))
     if (clues.length !== 3 || clues.some(x => !x)) fail('Потрібні три підказки')
     const old = S.history[t].flatMap(r => r.clues).map(norm)
-    clues.forEach((x, i) => {
+    if (!live) clues.forEach((x, i) => {
       const parts = norm(x).split(/[^\p{L}'-]+/u)
       const secret = S.words[t].find(w => parts.includes(norm(w)))
       if (secret) fail(`У підказці є секретне слово «${secret}»`)
@@ -226,33 +229,53 @@ const actions = {
     S.cur[t].clues = clues
     S.phase = S.round === 1 ? 'own' : 'hit'
   },
-  guess(S, me, b) {
-    const t = S.turn, g = b.code
+  guess(S, me, b, ctx) {
+    inGame(S)
+    const t = S.turn, g = b.code, c = S.cur[t]
     if (S.phase !== 'hit' && S.phase !== 'own') fail('Зараз не твій хід')
     if (!Array.isArray(g) || g.length !== 3 || new Set(g).size !== 3 || g.some(n => ![1, 2, 3, 4].includes(n))) fail('Обери три різні цифри')
-    const c = S.cur[t]
-    if (S.phase === 'hit' && me.team !== t) {
+    const who = answerers(S)
+    if (!who.includes(me)) fail('Зараз не твій хід')
+    const agreed = c.prop && c.prop.by !== me.pub && same(c.prop.code, g)
+    if (!agreed && who.filter(p => p === me || ctx.online(p.pub)).length > 1) {
+      c.prop = { by: me.pub, code: g }
+      return
+    }
+    c.prop = null
+    if (S.phase === 'hit') {
       c.hit = g
       S.phase = 'own'
-    } else if (S.phase === 'own' && me.team === t && c.enc !== me.pub) {
-      c.own = g
-      if (!same(g, c.code)) S.score[t].miss++
-      if (c.hit && same(c.hit, c.code)) S.score[1 - t].hit++
-      S.history[t].push({ ...c, round: S.round })
-      S.phase = 'result'
-    } else fail('Зараз не твій хід')
+      return
+    }
+    c.own = g
+    if (!same(g, c.code)) S.score[t].miss++
+    if (c.hit && same(c.hit, c.code)) S.score[1 - t].hit++
+    S.history[t].push({ round: S.round, code: c.code, clues: c.clues, own: c.own, hit: c.hit })
+    S.phase = 'result'
   },
   next(S) { if (S.phase === 'result') advance(S) },
   reveal(S) { if (S.phase === 'over') S.revealed = true },
 }
-const KEYED = new Set(['open', 'clues', 'guess', 'next', 'again', 'pass', 'mark', 'finish'])
+const KEYED = new Set(['clues', 'draft', 'guess', 'next', 'again', 'pass', 'take', 'finish'])
+
+function answerers(S) {
+  const t = S.turn
+  return S.phase === 'hit' ? team(S, 1 - t) : team(S, t).filter(p => p.pub !== S.cur[t].enc)
+}
 
 const context = (S, seen, now) => {
   const ago = pub => now - (seen(pub) ?? 0)
   return { online: pub => ago(pub) < ONLINE, adminGone: !!S.admin && ago(S.admin) > ADMIN_GONE }
 }
 
+function upgrade(S) {
+  if (!S.cur) return
+  for (const c of S.cur) Object.assign(c, { draft: c.draft || ['', '', ''], prop: c.prop || null })
+  S.swapped ||= [false, false]
+}
+
 export function act(S, name, token, b, seen, now) {
+  upgrade(S)
   const me = S.players.find(p => p.id === token)
   if (!me && Object.hasOwn(guest, name)) {
     if (!/^[a-f0-9]{16,64}$/.test(token || '')) fail('Онови сторінку')
@@ -261,12 +284,15 @@ export function act(S, name, token, b, seen, now) {
     if (!Object.hasOwn(actions, name)) fail('Не знайдено', 404)
     if (!me) fail('Спершу приєднайся до гри')
     if (KEYED.has(name) && b.key !== keyOf(S)) fail(name === 'guess' ? 'Відповідь уже надіслано, гра пішла далі' : 'Гра вже пішла далі')
+    const before = keyOf(S)
     actions[name](S, me, b, context(S, seen, now))
+    if (keyOf(S) !== before) S.since = now
   }
   S.v++
 }
 
 export function view(S, token, seen, now) {
+  upgrade(S)
   const me = S.players.find(p => p.id === token)
   const base = { v: S.v, mode: S.mode, phase: S.phase }
   if (!me) {
@@ -275,22 +301,23 @@ export function view(S, token, seen, now) {
   }
   const ctx = context(S, seen, now)
   Object.assign(base, {
-    players: S.players.map(p => ({ who: p.pub, name: p.name, team: p.team, me: p === me, admin: p.pub === S.admin, ready: !!p.ready, online: p === me || ctx.online(p.pub) })),
+    players: S.players.map(p => ({ who: p.pub, name: p.name, team: p.team, me: p === me, admin: p.pub === S.admin, ready: !!p.ready, online: p === me || ctx.online(p.pub), ago: seen(p.pub) ? Math.round((now - seen(p.pub)) / 1000) : null })),
     requests: claimsFor(S, me).map(c => ({ ref: c.ref, name: c.name, num: c.num, join: !!c.join, self: c.pub === me.pub })),
     me: { name: me.name, team: me.team, admin: isAdmin(S, me) },
     adminGone: ctx.adminGone && !isAdmin(S, me),
   })
   if (S.phase === 'lobby') return base
   const c = S.cur[S.turn], mine = c.enc === me.pub
-  const opened = S.mode === 'live' && S.phase === 'result'
   const afterTurn = S.turn === 0 ? S.cur[1].enc : null
+  const prop = c.prop && { name: byPub(S, c.prop.by)?.name, code: c.prop.code, mine: c.prop.by === me.pub }
   return {
     ...base, key: keyOf(S), game: S.game, round: S.round, turn: S.turn, maxRounds: MAX_ROUNDS,
-    score: S.score, winner: S.winner, reason: S.reason, revealed: S.revealed,
+    score: S.score, winner: S.winner, reason: S.reason, revealed: S.revealed, since: S.since, now,
     words: S.words[me.team], theirs: S.phase === 'over' && S.revealed ? S.words[1 - me.team] : null,
-    last: S.phase === 'result' && endsAfter(S), mark: opened ? S.mark : null,
+    swapped: S.swapped[me.team], last: S.phase === 'result' && endsAfter(S),
     enc: byPub(S, c.enc)?.name, encOnline: ctx.online(c.enc), next: afterTurn && byPub(S, afterTurn)?.name,
-    mine, code: (mine && S.phase !== 'over') || opened ? c.code : null, clues: c.clues,
-    history: S.history.map(h => h.map(({ round, code, clues, own, hit }) => ({ round, code, clues, own, hit }))),
+    mine, code: mine && S.phase !== 'over' ? c.code : null, clues: c.clues, draft: S.phase === 'clues' ? c.draft : null,
+    prop, answering: ['hit', 'own'].includes(S.phase) && answerers(S).includes(me),
+    history: S.history,
   }
 }

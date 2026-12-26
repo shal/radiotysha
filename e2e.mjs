@@ -58,14 +58,30 @@ async function phone(url = U, width = 375, height = 667) {
 const enter = async (p, name, skip = true) => { await p.until("!!document.querySelector('#nm')"); await p.type('#nm', name); await p.tap('Приєднатися'); if (skip) { await p.sees('Як грати ·'); await p.tap('Закрити') } }
 const giver = async ps => { for (const p of ps) if (await p.js('!!st.mine')) return p }
 
+const pick = (p, i, n) => p.js(`document.querySelector('#app [data-pick][data-i="${i}"][data-n="${n}"]').click()`)
+const rot = c => [c[1], c[2], c[0]]
+async function answer(ps, team, code, shot) {
+  let who = []
+  for (let n = 0; n < 60 && !who.length; n++) { for (const p of ps) if (await p.js(`!!st.answering&&st.me.team===${team}`)) who.push(p); if (!who.length) await sleep(100) }
+  assert(who.length, `nobody in team ${team} is answering`)
+  const [first, second] = who
+  for (const i of [0, 1, 2]) await pick(first, i, code[i])
+  if (shot) await first.shot(shot)
+  if (second) {
+    await first.tap('Запропонувати команді'); await second.sees('пропонує'); if (shot) await second.shot(shot + '-confirm')
+    await first.sees('Чекаємо згоди'); await second.tap('Погоджуюсь')
+  } else await first.tap('Надіслати')
+}
+const intro = async ps => { for (const p of ps) { await p.sees('Ваші слова на всю гру'); await p.tap('Зрозуміло, граємо') } }
+
 const steps = {
   async 'landing, create, tutorial, invite'(x) {
     const a = await phone(); await a.sees('від 4 людей'); await a.shot('01-landing')
     await a.tap('Створити гру'); await a.sees('Хто заходить першим'); await a.shot('02-first')
     x.url = U + '/' + await a.js('room'); assert.match(await a.js('room'), /^\d{6}$/)
-    await enter(a, 'Оленка', false); await a.sees('Як грати · 1 з 5'); await a.tap('Далі'); await a.tap('Далі')
-    for (const [i, n] of [[0, 2], [1, 4], [2, 1]]) await a.js(`document.querySelector('[data-pick=ex][data-i="${i}"][data-n="${n}"]').click()`)
-    await a.sees('Саме так'); await a.tap('Далі'); await a.tap('Далі'); await a.sees('Наживо:'); await a.shot('03-tut5'); await a.tap('Зрозуміло'); await a.sees('Треба ще 3')
+    await enter(a, 'Оленка', false); await a.sees('Як грати · 1 з 5'); await a.shot('03-tut1'); await a.tap('Далі'); await a.tap('Далі')
+    for (const [i, n] of [[0, 2], [1, 4], [2, 1]]) await a.js(`document.querySelector('#tut [data-pick=ex][data-i="${i}"][data-n="${n}"]').click()`)
+    await a.sees('Саме так'); await a.tap('Далі'); await a.tap('Далі'); await a.sees('суперники записують'); await a.shot('03-tut5'); await a.tap('Зрозуміло'); await a.sees('Треба ще 3')
     x.ps = [a]
   },
   async 'typed name survives others joining'(x) {
@@ -73,30 +89,30 @@ const steps = {
     await enter(c, 'Юрко'); await sleep(1500)
     assert.equal(await b.js("document.querySelector('#nm').value+document.activeElement.id"), 'Соломіnm')
     await enter(b, 'Соломія'); const d = await phone(x.url, 360, 640); await enter(d, 'Максиміліан-Юрій'); x.ps.push(c, b, d)
-    await x.ps[0].sees('Почати гру'); await x.ps[0].shot('04-lobby-admin'); await d.shot('05-lobby-member', true)
+    await x.ps[0].sees('Почати гру'); await x.ps[0].shot('04-lobby-admin', true); await d.shot('05-lobby-member', true)
   },
   async 'lobby on small phones: code on one line, share text, icons'(x) {
     const a = x.ps[0]
     for (const w of [320, 375, 430]) {
       await a.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 700, deviceScaleFactor: 1, mobile: true }); await sleep(150)
-      const [h, size, text] = await a.js("(()=>{const e=document.querySelector('.invite .big');return [e.getBoundingClientRect().height,parseFloat(getComputedStyle(e).fontSize),e.textContent]})()")
+      const [h, size, text] = await a.js("(()=>{const e=document.querySelector('.invite .codebig');return [e.getBoundingClientRect().height,parseFloat(getComputedStyle(e).fontSize),e.textContent]})()")
       assert.equal(text, await a.js('room')); assert(h < size * 1.5, `room code wraps at ${w}px: ${h}px high`)
       assert(await a.js('document.documentElement.scrollWidth<=innerWidth'), `lobby overflows at ${w}px`)
     }
     await a.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: true })
-    await a.js("navigator.share=o=>{window.shared=o;return Promise.resolve()}"); await a.tap('Надіслати посилання')
+    await a.js("navigator.share=o=>{window.shared=o;return Promise.resolve()}"); await a.tap('Надіслати запрошення')
     const shared = await a.js('window.shared'); assert(shared.text.includes(await a.js('room')), JSON.stringify(shared)); assert.equal(shared.url, x.url)
     assert(await a.js("!!document.querySelector('meta[name=format-detection][content=\"telephone=no\"]')"))
     const icon = await a.js("fetch('/manifest.webmanifest').then(r=>r.json()).then(async m=>{const i=m.icons.find(i=>i.purpose==='maskable');const r=await fetch(i.src);return r.ok&&r.headers.get('content-type')})"); assert.equal(icon, 'image/png')
   },
   async 'a confirm button stays armed through pushes, then resets'(x) {
-    const [a, , , d] = x.ps, ask = "[...document.querySelectorAll('button[data-ask]')].find(b=>b.checkVisibility())"
+    const [a, , , d] = x.ps, ask = "[...document.querySelectorAll('#app button[data-ask]')].find(b=>b.checkVisibility())"
     await a.until(`!!${ask}`, 'confirm button')
     const label = await a.js(`${ask}.textContent`), question = await a.js(`${ask}.dataset.ask`)
     await a.js(`(()=>{const b=${ask};b.old=1;b.click()})()`); assert.equal(await a.js(`${ask}.textContent`), question)
     const me = await d.js("st.players.find(p=>p.me)"); await d.js(`send('move',{who:${JSON.stringify(me.who)},team:${1 - me.team}})`)
     await a.until(`st.players.find(p=>p.who===${JSON.stringify(me.who)}).team===${1 - me.team}`)
-    await a.js("for(const k in cache)delete cache[k];draw()")
+    await a.js("cache.reset();draw()")
     assert.equal(await a.js(`${ask}.old`), undefined, 'button was not re-rendered')
     assert.equal(await a.js(`${ask}.textContent`), question); assert(await a.js(`${ask}.classList.contains('sure')`))
     await sleep(4200); assert.equal(await a.js(`${ask}.textContent`), label)
@@ -104,69 +120,78 @@ const steps = {
   },
   async 'secrets blur when the app goes to the background'(x) {
     const a = x.ps[0], flip = h => a.js(`(()=>{Object.defineProperty(document,'hidden',{value:${h},configurable:true});document.dispatchEvent(new Event('visibilitychange'))})()`)
-    await flip(true); assert.match(await a.js("getComputedStyle(document.querySelector('#act')).filter"), /blur/)
-    await flip(false); assert.equal(await a.js("getComputedStyle(document.querySelector('#act')).filter"), 'none')
+    await flip(true); assert.match(await a.js("getComputedStyle(document.querySelector('#app')).filter"), /blur/)
+    await flip(false); assert.equal(await a.js("getComputedStyle(document.querySelector('#app')).filter"), 'none')
     await a.js("delete document.hidden"); await a.until('ws?.readyState===1', 'socket back')
   },
-  async 'live game to the end'(x) {
-    const ps = x.ps; for (const p of ps) await p.until('ws?.readyState===1', 'socket'); await ps[0].tap('Почати гру'); for (const p of ps) await p.sees('Раунд 1')
+  async 'live game: opponents type, team confirms, to the end'(x) {
+    const ps = x.ps; for (const p of ps) await p.until('ws?.readyState===1', 'socket'); await ps[0].tap('Почати гру')
+    await ps[1].sees('Ваші слова на всю гру'); await ps[1].shot('06-intro')
+    const before = await ps[1].js('st.words.join()'); await ps[1].tap('Замінити одне слово'); await ps[1].js("document.querySelector('[data-swap=\"1\"]').click()"); await sleep(800); await ps[1].js("document.querySelector('[data-swap=\"1\"]').click()")
+    await ps[1].until(`st.words.join()!==${JSON.stringify(before)}`, 'word swapped'); await ps[1].sees('вже замінила слово')
+    await intro(ps)
     for (let i = 0; i < 4; i++) {
       for (const p of ps) await p.until(`st.round===${1 + (i >> 1)}&&st.turn===${i % 2}&&st.phase==='clues'`)
-      const g = await giver(ps); await g.sees('Дай три підказки вголос')
-      if (i === 0) { await g.shot('06-live-giver'); for (const p of ps) if (p !== g) await p.shot((await p.js('st.turn===st.me.team')) ? '07-live-mate' : '08-live-foe') }
-      await g.js("(()=>{const b=document.querySelector('[data-a=open]');b.click();b.click()})()"); await sleep(200); assert.equal(await g.js('st.phase'), 'clues')
-      await sleep(700); await g.js("document.querySelector('[data-a=open]').click()")
-      for (const p of ps) await p.sees('код був')
-      if (i % 2 === 0) { await ps[1].tap('збій'); await ps[0].until("st.mark.miss") }
-      if (i === 2) await ps[0].shot('09-live-result')
+      const g = await giver(ps), t = i % 2, code = await g.js('st.code'); await g.sees('Дай три підказки вголос')
+      const foes = [], mates = []; for (const p of ps) if (p !== g) (await p.js('st.me.team') === t ? mates : foes).push(p)
+      await foes[0].sees('Запишіть, що каже')
+      for (const k of [0, 1, 2]) await foes[k % foes.length].type('#d' + k, `натяк ${i}${k}`)
+      await g.sees(`натяк ${i}2`); await mates[0].sees(`натяк ${i}1`)
+      if (i === 0) { await g.shot('07-live-giver'); await mates[0].shot('08-live-mate'); await foes[0].shot('09-live-foe') }
+      await foes[1].until(`document.querySelector('#d0').value==='натяк ${i}0'`, 'draft synced to teammate')
+      await foes[0].tap('Записали')
+      if (i > 1) await answer(ps, 1 - t, rot(code), i === 2 && '10-intercept')
+      await answer(ps, t, t === 0 ? rot(code) : code, i === 1 && '11-own')
+      for (const p of ps) await p.until("st.phase==='result'"); if (i === 2) await ps[0].shot('12-result', true)
       await ps[2].tap(i === 3 ? 'Хто переміг' : i % 2 ? 'Раунд' : 'Далі: загадує')
     }
-    for (const p of ps) await p.sees('два збої'); await ps[0].shot('10-over', true)
+    for (const p of ps) await p.sees('два збої'); await ps[0].shot('13-over', true)
     assert.equal((await Promise.all(ps.map(p => p.text()))).filter(t => t.includes('Ви перемогли!')).length, 2)
+    await ps[0].tap('Огляд гри'); await ps[0].sees('Раунд 2'); await ps[0].shot('14-review', true); await ps[0].tap('Закрити')
   },
-  async 'phone game, picks, pass, late join, re-entry'(x) {
+  async 'phone game, pass, late join, re-entry'(x) {
     const ps = x.ps; await ps[0].tap('Керування грою'); await ps[0].tap('Змінити команди', 2); await ps[0].tap('У телефоні'); await ps[1].sees('Можна грати й на відстані'); await ps[0].tap('Почати гру')
-    for (const p of ps) await p.until("st.phase==='clues'&&st.round===1")
+    for (const p of ps) await p.until("st.phase==='clues'&&st.round===1"); await intro(ps)
     await ps[3].cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true }); await sleep(150)
     assert.deepEqual(await ps[3].js("[...document.querySelectorAll('.steps li')].filter(l=>l.scrollWidth>l.clientWidth+1).map(l=>l.textContent)"), [], 'step labels overflow at 320px')
     assert(await ps[3].js('document.documentElement.scrollWidth<=innerWidth'), 'game overflows at 320px')
     await ps[3].cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 1, mobile: true })
-    let g = await giver(ps); await g.tap('Передати хід іншому', 2).catch(async () => { await g.tap('Керування грою'); await g.tap('Передати хід іншому', 2) })
-    await sleep(1500); const g2 = await giver(ps); assert(g2 && g2 !== g); g = g2
+    let g = await giver(ps); await ps[0].tap('Керування грою'); await ps[0].tap('Передати хід іншому', 2)
+    await sleep(1500); const g2 = await giver(ps); assert(g2 && g2 !== g)
     const turn = async k => {
-      for (const p of ps) await p.until("st.phase==='clues'"); const g = await giver(ps)
+      for (const p of ps) await p.until("st.phase==='clues'"); const g = await giver(ps), t = await g.js('st.turn'), code = await g.js('st.code')
       for (const i of [0, 1, 2]) await g.type('#c' + i, `натяк ${k}${i}`)
-      await sleep(1400); assert.equal(await g.js("document.querySelector('#c2').value"), `натяк ${k}2`); if (k === 0) await g.shot('11-phone-giver')
+      await sleep(1400); assert.equal(await g.js("document.querySelector('#c2').value"), `натяк ${k}2`); if (k === 0) await g.shot('15-phone-giver')
+      for (const p of ps) if (p !== g && k === 0) await p.shot((await p.js('st.me.team')) === t ? '16-phone-mate' : '17-phone-foe')
       if (k === 1) {
         const enter = id => g.js(`document.querySelector('#${id}').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`)
         await g.js("document.querySelector('#c0').focus()"); await enter('c0'); assert.equal(await g.js('document.activeElement.id'), 'c1')
         assert.equal(await g.js("document.querySelector('#c2').enterKeyHint"), 'send'); await enter('c2')
       } else await g.tap('Надіслати підказки')
-      const answer = async (p, name) => { for (const i of [0, 1, 2]) await p.js(`document.querySelector('[data-guess]').closest('.card').querySelector('[data-i="${i}"][data-n="${i + 1}"]').click()`); if (name) await p.shot(name); await p.tap('Надіслати 1') }
-      if (k > 1) { const foe = []; for (const p of ps) if (await p.js('st.turn!==st.me.team')) foe.push(p); await foe[0].sees('Перехопіть'); await answer(foe[0], k === 2 && '12-phone-hit') }
-      for (const p of ps) if (p !== g && await p.js('st.turn===st.me.team')) { await p.sees('Відгадай код'); await answer(p) }
-      for (const p of ps) await p.until("st.phase==='result'"); if (k === 2) await ps[0].shot('13-phone-result', true)
-      await ps[3].js("document.querySelector('[data-a=next]').click()"); await sleep(300)
+      if (k > 1) await answer(ps, 1 - t, code)
+      await answer(ps, t, code)
+      for (const p of ps) await p.until("st.phase==='result'")
+      await ps[3].until("!!document.querySelector('[data-a=next]')"); await ps[3].js("document.querySelector('[data-a=next]').click()"); await sleep(300)
     }
-    for (let k = 0; k < 3; k++) { await turn(k); if (await ps[0].js("st.phase==='over'")) break }
-    const n = await phone(x.url); await n.sees('Ще не в грі?'); await n.shot('14-late', true); await n.type('#nm', 'Зоя'); await n.tap('Попроситися'); await n.sees('Чекаємо на дозвіл')
-    const num = await n.js("document.querySelector('.num').textContent"); let host
+    for (let k = 0; k < 3; k++) await turn(k)
+    const n = await phone(x.url); await n.sees('Ще не в грі?'); await n.shot('18-late', true); await n.type('#nm', 'Зоя'); await n.tap('Попроситися'); await n.sees('Чекаємо на дозвіл')
+    const num = await n.js("document.querySelector('.waitnum').textContent"); let host
     for (let i = 0; i < 20 && !host; i++) { for (const p of ps) if ((await p.text()).includes('Зоя хоче до вашої')) host = p; await sleep(150) }
-    assert.equal(await host.js("document.querySelector('.ask .num').textContent"), num); await host.shot('15-request'); await host.tap('Пустити'); await n.until('!!st.me')
+    assert.equal(await host.js("document.querySelector('.sheet .bignum').textContent"), num); await host.shot('19-request'); await host.tap('Пустити'); await n.until('!!st.me')
     const s = await phone(x.url); await s.tap('Оленка'); await s.sees('Чекаємо'); await s.tap('Скасувати'); await s.sees('Хто ти?')
   },
   async 'survives an outage, one 500, old replies and a restart'(x) {
     const p = x.ps[1]; await p.js('window.alive=1')
     await p.js("(()=>{const f=window.fetch;let n=0;window.fetch=(u,o)=>u==='/api/state'&&!n++?Promise.resolve(new Response('{\"error\":\"x\"}',{status:500})):f(u,o)})()"); await sleep(3000); assert.equal(await p.js('window.alive'), 1)
-    const before = await p.js('st.key'); await srv.down(); await p.sees('Немає зв'); await srv.up()
-    await p.until("document.querySelector('#err').style.display==='none'"); assert.equal(await p.js('st.key+window.alive'), before + 1)
+    const before = await p.js('st.key'); await srv.down(); await p.sees('Немає зв'); await p.shot('20-offline'); await srv.up()
+    await p.until("!document.querySelector('#toast').classList.contains('on')"); assert.equal(await p.js('st.key+window.alive'), before + 1)
     await p.js("(()=>{const f=window.fetch;let n=0;window.fetch=async(u,o)=>{const r=await f(u,o);if(u==='/api/state'&&!n++){const t=(await r.json());t.round=99;await new Promise(q=>setTimeout(q,2500));return new Response(JSON.stringify(t))}return r}})()")
     for (let i = 0; i < 30; i++) { assert.notEqual(await p.js('st.round'), 99); await sleep(100) }
   },
   async 'blocked storage and an unknown room'() {
     const p = await phone('about:blank'); await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(window,'localStorage',{get(){throw new DOMException('no','SecurityError')}})" })
     await p.go(U); await p.sees('Створити гру'); await p.tap('Створити гру'); await enter(p, 'Приват'); await p.sees('Треба ще 3')
-    const q = await phone(U + '/999999'); await q.sees('вже немає'); await q.shot('16-gone')
+    const q = await phone(U + '/999999'); await q.sees('вже немає'); await q.shot('21-gone')
   },
 }
 let failed = 0; const x = {}

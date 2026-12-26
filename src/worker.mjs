@@ -45,8 +45,8 @@ async function readBody(req) {
   return body
 }
 
-const page = (base, host) => reply(200, 'text/html; charset=utf-8', HTML.replaceAll('{{BASE}}', base), {
-  'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss://${host} ws://${host}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+const page = (base, host) => reply(200, 'text/html; charset=utf-8', HTML.replaceAll('{{BASE}}', base).replaceAll('{{BUILD}}', BUILD), {
+  'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://${host} ws://${host}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
 })
 
 const roomOf = (env, code) => env.ROOMS.get(env.ROOMS.idFromName(code))
