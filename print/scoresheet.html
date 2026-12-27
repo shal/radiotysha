@@ -65,33 +65,43 @@ footer span i::before{content:'';display:inline-block;width:1.3mm;height:1.3mm;b
   <header>
     <div class="brand">
       <svg viewBox="0 0 132 28" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h30l5-10 7 20 7-20 5 10h22" stroke="#F2542D"/><path d="M78 14l5-10 7 20 7-20 5 10h26" stroke="#3D6BFF"/></svg>
-      <b>Радіотиша</b>
+      <b data-t="name">Радіотиша</b>
     </div>
-    <div class="box"><span class="cap">Наша команда</span><div class="chips"><span class="chip t0"><i></i>Маяк</span><span class="chip t1"><i></i>Хвиля</span></div></div>
-    <div class="box"><span class="cap">Перехоплення</span><div class="marks"><i class="hit"></i><i class="hit"></i></div></div>
-    <div class="box"><span class="cap">Збої</span><div class="marks"><i class="miss">✕</i><i class="miss">✕</i></div></div>
+    <div class="box"><span class="cap" data-t="team">Наша команда</span><div class="chips"><span class="chip t0"><i></i><span data-t="t0">Маяк</span></span><span class="chip t1"><i></i><span data-t="t1">Хвиля</span></span></div></div>
+    <div class="box"><span class="cap" data-t="hits">Перехоплення</span><div class="marks"><i class="hit"></i><i class="hit"></i></div></div>
+    <div class="box"><span class="cap" data-t="miss">Збої</span><div class="marks"><i class="miss">✕</i><i class="miss">✕</i></div></div>
   </header>
   <div class="rounds"></div>
   <div class="words">
-    <div class="title"><span class="cap">Наші підказки за номером слова</span><span class="cap" style="text-transform:none;letter-spacing:0;font-weight:600">Нагорі — здогадка суперників, яке це слово</span></div>
+    <div class="title"><span class="cap" data-t="byword">Наші підказки за номером слова</span><span class="cap" style="text-transform:none;letter-spacing:0;font-weight:600" data-t="hint">Нагорі — здогадка суперників, яке це слово</span></div>
     <div class="cols"></div>
   </div>
   <footer>
-    <span><i>Два перехоплення — перемога</i><i>Два збої — поразка</i><i>У першому раунді не перехоплюють</i><i>Не більше 8 раундів</i></span>
+    <span data-t="rules"></span>
     <span>radiotysha</span>
   </footer>
 </section>
 </template>
 <script>
 const SHEETS = 20, SIDES = 2
+const T = {
+  uk: { title: 'Радіотиша — аркуш команди', name: 'Радіотиша', team: 'Наша команда', t0: 'Маяк', t1: 'Хвиля', hits: 'Перехоплення', miss: 'Збої', round: 'Раунд', foe: 'Суп.', mate: 'Наші', code: 'Код', byword: 'Наші підказки за номером слова', hint: 'Нагорі — здогадка суперників, яке це слово', word: 'слово',
+    rules: ['Два перехоплення — перемога', 'Два збої — поразка', 'У першому раунді не перехоплюють', 'Не більше 8 раундів'] },
+  en: { title: 'Radio Silence — team sheet', name: 'Radio Silence', team: 'Our team', t0: 'Beacon', t1: 'Wave', hits: 'Interceptions', miss: 'Misses', round: 'Round', foe: 'Them', mate: 'Us', code: 'Code', byword: 'Our clues by word number', hint: 'Top line: the other team’s guess at the word', word: 'word',
+    rules: ['Two interceptions win', 'Two misses lose', 'No interceptions in round 1', '8 rounds at most'] },
+}
+const L = T[new URLSearchParams(location.search).get('lang')] || T.uk
+document.documentElement.lang = L === T.en ? 'en' : 'uk'
+document.title = L.title
 const row = (i, first) => `<div class="row"><em>${i}</em><div class="clue"></div><div class="cell${first ? ' off' : ''}"></div><div class="cell"></div><div class="cell code"></div></div>`
-const round = n => `<div class="round"><div class="rhead"><b>Раунд ${n}<span> / 8</span></b><span class="cap">Суп.</span><span class="cap">Наші</span><span class="cap">Код</span></div>${[1, 2, 3].map(i => row(i, n === 1)).join('')}</div>`
+const round = n => `<div class="round"><div class="rhead"><b>${L.round} ${n}<span> / 8</span></b><span class="cap">${L.foe}</span><span class="cap">${L.mate}</span><span class="cap">${L.code}</span></div>${[1, 2, 3].map(i => row(i, n === 1)).join('')}</div>`
 const order = [1, 5, 2, 6, 3, 7, 4, 8]
 const tpl = document.getElementById('sheet')
 for (let p = 0; p < SHEETS * SIDES; p++) {
   const page = tpl.content.cloneNode(true)
   page.querySelector('.rounds').innerHTML = order.map(round).join('')
-  page.querySelector('.cols').innerHTML = [1, 2, 3, 4].map(n => `<div class="col"><div class="h"><b>${n}</b><span class="cap">слово</span></div><div class="guess cap" style="text-transform:none;letter-spacing:0;font-weight:600">?</div><div class="lines"></div></div>`).join('')
+  page.querySelector('.cols').innerHTML = [1, 2, 3, 4].map(n => `<div class="col"><div class="h"><b>${n}</b><span class="cap">${L.word}</span></div><div class="guess cap" style="text-transform:none;letter-spacing:0;font-weight:600">?</div><div class="lines"></div></div>`).join('')
+  page.querySelectorAll('[data-t]').forEach(e => { const v = L[e.dataset.t]; e.innerHTML = Array.isArray(v) ? v.map(x => `<i>${x}</i>`).join('') : v })
   document.body.append(page)
 }
 </script>
